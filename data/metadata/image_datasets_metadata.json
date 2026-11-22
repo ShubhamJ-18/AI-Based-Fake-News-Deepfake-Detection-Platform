@@ -1,0 +1,13 @@
+{
+  "dataset_name": "140k Real and Fake Faces Benchmark (Curated Subset)",
+  "source": "Hugging Face / desireemcv/face-real-vs-fake",
+  "ground_truth_labels": {
+    "0": "FAKE (StyleGAN/AI-Generated)",
+    "1": "REAL (Authentic Photography)"
+  },
+  "extracted_real": 750,
+  "extracted_fake": 750,
+  "image_resolution": "224x224 RGB JPEG",
+  "license": "Academic Research / CC BY-SA 4.0",
+  "downloaded_at": "2026-11-20T19:45:35.041309"
+}

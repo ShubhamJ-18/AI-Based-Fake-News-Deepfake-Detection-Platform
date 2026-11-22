@@ -1,0 +1,59 @@
+{
+  "LogisticRegression": {
+    "model_name": "LogisticRegression",
+    "accuracy": 0.7634408602150538,
+    "precision": 0.7467071935157041,
+    "recall": 0.7421953675730111,
+    "f1_score": 0.7444444444444445,
+    "roc_auc": 0.8495638755758019,
+    "confusion_matrix": [
+      [
+        896,
+        250
+      ],
+      [
+        256,
+        737
+      ]
+    ],
+    "training_duration_seconds": 0.11
+  },
+  "CalibratedLinearSVM": {
+    "model_name": "CalibratedLinearSVM",
+    "accuracy": 0.7545582047685835,
+    "precision": 0.7582781456953642,
+    "recall": 0.6918429003021148,
+    "f1_score": 0.7235387045813586,
+    "roc_auc": 0.838768412043115,
+    "confusion_matrix": [
+      [
+        927,
+        219
+      ],
+      [
+        306,
+        687
+      ]
+    ],
+    "training_duration_seconds": 0.214
+  },
+  "MultinomialNB": {
+    "model_name": "MultinomialNB",
+    "accuracy": 0.7466105656848995,
+    "precision": 0.7829360100376411,
+    "recall": 0.6283987915407855,
+    "f1_score": 0.6972067039106146,
+    "roc_auc": 0.8321795324689933,
+    "confusion_matrix": [
+      [
+        973,
+        173
+      ],
+      [
+        369,
+        624
+      ]
+    ],
+    "training_duration_seconds": 0.006
+  }
+}

@@ -1,0 +1,97 @@
+# =============================================================================
+# TrustShield - Git Ignore Configuration
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Node.js & Dependency Directories
+# -----------------------------------------------------------------------------
+node_modules/
+backend/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+.pnpm-debug.log*
+
+# -----------------------------------------------------------------------------
+# 2. Python Virtual Environments
+# -----------------------------------------------------------------------------
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# -----------------------------------------------------------------------------
+# 3. Python Temporary Files & Cache
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# -----------------------------------------------------------------------------
+# 4. Environment Secrets (Preserve .env.example)
+# -----------------------------------------------------------------------------
+.env
+.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+!.env.example
+
+# -----------------------------------------------------------------------------
+# 5. Build Artifacts & Bundles
+# -----------------------------------------------------------------------------
+dist/
+build/
+*.egg-info/
+.eggs/
+.vite/
+.parcel-cache/
+.turbo/
+
+# -----------------------------------------------------------------------------
+# 6. Logs & Runtime Databases
+# -----------------------------------------------------------------------------
+*.log
+backend/trustshield.db
+*.sqlite
+*.sqlite3
+
+# -----------------------------------------------------------------------------
+# 7. IDE & Editor Directories
+# -----------------------------------------------------------------------------
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+
+# -----------------------------------------------------------------------------
+# 8. Operating System Temporary Files
+# -----------------------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+ehthumbs_vista.db
+.DS_Store
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# -----------------------------------------------------------------------------
+# 9. Large Training Datasets & Splits (Preserve Scripts, Metadata & Reports)
+# -----------------------------------------------------------------------------
+# Exclude raw dataset collections, preprocessed corpuses, and data splits (~113 MB)
+data/raw/
+data/processed/
+data/splits/
+data/interim/

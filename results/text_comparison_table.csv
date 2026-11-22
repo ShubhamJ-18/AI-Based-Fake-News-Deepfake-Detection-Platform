@@ -1,0 +1,4 @@
+Algorithm,Accuracy,Precision,Recall,F1-Score,ROC-AUC,Training Time (s)
+LogisticRegression,76.34%,74.67%,74.22%,74.44%,0.8496,0.11
+CalibratedLinearSVM,75.46%,75.83%,69.18%,72.35%,0.8388,0.214
+MultinomialNB,74.66%,78.29%,62.84%,69.72%,0.8322,0.006

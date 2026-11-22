@@ -1,0 +1,25 @@
+{
+  "random_seed": 42,
+  "split_ratio": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "stratified_by": "binary_label",
+  "total_samples": 14258,
+  "train_samples": 9980,
+  "val_samples": 2139,
+  "test_samples": 2139,
+  "train_distribution": {
+    "REAL": 5347,
+    "FAKE": 4633
+  },
+  "val_distribution": {
+    "REAL": 1146,
+    "FAKE": 993
+  },
+  "test_distribution": {
+    "REAL": 1146,
+    "FAKE": 993
+  }
+}

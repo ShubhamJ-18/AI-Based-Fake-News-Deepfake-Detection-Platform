@@ -1,0 +1,25 @@
+{
+  "random_seed": 42,
+  "split_ratio": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "stratified_by": "label",
+  "total_images": 1500,
+  "train_images": 1050,
+  "val_images": 225,
+  "test_images": 225,
+  "train_distribution": {
+    "MANIPULATED": 525,
+    "AUTHENTIC": 525
+  },
+  "val_distribution": {
+    "MANIPULATED": 113,
+    "AUTHENTIC": 112
+  },
+  "test_distribution": {
+    "AUTHENTIC": 113,
+    "MANIPULATED": 112
+  }
+}

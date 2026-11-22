@@ -1,0 +1,14 @@
+{
+  "validation_status": "PASSED",
+  "train_samples": 9980,
+  "val_samples": 2139,
+  "test_samples": 2139,
+  "total_samples": 14258,
+  "leakage_checks": {
+    "train_val_overlap": 0,
+    "train_test_overlap": 0,
+    "val_test_overlap": 0
+  },
+  "errors": [],
+  "warnings": []
+}

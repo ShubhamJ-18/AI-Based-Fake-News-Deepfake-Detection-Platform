@@ -1,0 +1,2 @@
+Architecture,Accuracy,Precision,Recall,F1-Score,ROC-AUC,Train Time (s)
+TrustShield_Custom_CNN,92.89%,98.00%,87.50%,92.45%,0.9807,168.68

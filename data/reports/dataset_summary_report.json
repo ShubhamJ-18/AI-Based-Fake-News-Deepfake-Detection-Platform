@@ -1,0 +1,40 @@
+{
+  "report_title": "TrustShield Academic Dataset Audit & Quality Analysis",
+  "generated_at": "2026-11-20T19:46:14.465302",
+  "text_modality": {
+    "modality": "Text (News NLP)",
+    "total_records": 14258,
+    "class_counts": {
+      "REAL": 7639,
+      "FAKE": 6619
+    },
+    "source_counts": {
+      "LIAR_train": 6420,
+      "McIntire": 6266,
+      "LIAR_valid": 788,
+      "LIAR_test": 784
+    },
+    "word_count_metrics": {
+      "mean": 357.92214896899986,
+      "std": 685.1271947819358,
+      "median": 26.0,
+      "min": 5,
+      "max": 20904,
+      "quantile_25": 15.0,
+      "quantile_75": 516.0,
+      "quantile_95": 1455.1499999999996
+    }
+  },
+  "image_modality": {
+    "modality": "Image (Deepfake Vision)",
+    "total_images": 1500,
+    "train_images": 1050,
+    "val_images": 225,
+    "test_images": 225,
+    "class_counts": {
+      "MANIPULATED": 750,
+      "AUTHENTIC": 750
+    },
+    "resolution": "224x224 RGB"
+  }
+}

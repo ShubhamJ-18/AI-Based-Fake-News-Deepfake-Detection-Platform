@@ -1,0 +1,9 @@
+Modality,Metric,Value
+Text,Total Samples,14258.0
+Text,Fake Samples,6619.0
+Text,Real Samples,7639.0
+Text,Mean Word Count,357.9
+Text,Median Word Count,26.0
+Vision,Total Images,1500.0
+Vision,Authentic Images,750.0
+Vision,Manipulated Images,750.0
