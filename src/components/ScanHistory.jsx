@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Search, Trash2, X, History } from 'lucide-react';
-import { formatDate, getVerdictBadgeClass } from '../utils/formatters';
+import { formatDate, getVerdictBadgeClass, getSimpleVerdictLabel, getSimpleTypeLabel } from '../utils/formatters';
 
 const ScanHistory = ({
   history,
@@ -17,11 +17,14 @@ const ScanHistory = ({
 
   const filteredHistory = history.filter(item => {
     const query = searchQuery.toLowerCase();
+    const simpleLabel = getSimpleVerdictLabel(item.verdict, item.type).toLowerCase();
+    const simpleType = getSimpleTypeLabel(item.type).toLowerCase();
     const matchesSearch =
       query === '' ||
       (item.source && item.source.toLowerCase().includes(query)) ||
       (item.verdict && item.verdict.toLowerCase().includes(query)) ||
-      (item.type && item.type.toLowerCase().includes(query));
+      simpleLabel.includes(query) ||
+      simpleType.includes(query);
 
     if (!matchesSearch) return false;
     if (typeFilter === 'TEXT' && item.type !== 'Text Scan') return false;
@@ -42,7 +45,7 @@ const ScanHistory = ({
               type="text"
               className="form-control"
               aria-label="Search scan history"
-              placeholder="Search by text preview, filename, or result..."
+              placeholder="Search by text, filename, or result..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{ paddingLeft: '2.1rem', height: '35px' }}
@@ -51,15 +54,15 @@ const ScanHistory = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <select
-              aria-label="Filter by scan type"
+              aria-label="Filter by check type"
               className="form-control"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               style={{ width: 'auto', height: '35px', padding: '0 0.65rem', fontSize: '0.8rem' }}
             >
               <option value="ALL">All Types</option>
-              <option value="TEXT">News Scans</option>
-              <option value="MEDIA">Deepfake Scans</option>
+              <option value="TEXT">News Checks</option>
+              <option value="MEDIA">Photo Checks</option>
             </select>
 
             <select
@@ -70,8 +73,8 @@ const ScanHistory = ({
               style={{ width: 'auto', height: '35px', padding: '0 0.65rem', fontSize: '0.8rem' }}
             >
               <option value="ALL">All Results</option>
-              <option value="FLAGGED">Flagged (Fake / Manipulated)</option>
-              <option value="AUTHENTIC">Authentic (Real)</option>
+              <option value="FLAGGED">Flagged (Needs Review)</option>
+              <option value="AUTHENTIC">Likely Reliable / No Strong Signs</option>
             </select>
 
             {history.length > 0 && (
@@ -95,7 +98,7 @@ const ScanHistory = ({
           <div>
             <h2 className="panel-title">Scan History</h2>
             <p className="panel-subtitle">
-              Showing {filteredHistory.length} of {history.length} saved analyses
+              Showing {filteredHistory.length} of {history.length} saved checks
             </p>
           </div>
         </div>
@@ -108,16 +111,16 @@ const ScanHistory = ({
           <div style={{ textAlign: 'center', padding: '2.5rem 1rem' }}>
             <History size={28} style={{ color: 'var(--text-muted)', marginBottom: '0.5rem' }} />
             <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
-              {history.length === 0 ? 'No scan history yet' : 'No matching records'}
+              {history.length === 0 ? 'No saved checks yet' : 'No matching records'}
             </h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.825rem', marginBottom: history.length === 0 ? '1rem' : 0 }}>
               {history.length === 0
-                ? 'Run a news or image analysis to record your first scan.'
-                : 'Try adjusting your search query or filter criteria.'}
+                ? 'Check a news article or a photo to save your first result.'
+                : 'Try changing your search or filter options.'}
             </p>
             {history.length === 0 && (
               <button type="button" className="btn btn-primary btn-sm" onClick={onStartScan}>
-                Start First Analysis
+                Start First Check
               </button>
             )}
           </div>
@@ -128,10 +131,10 @@ const ScanHistory = ({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Analysis Type</th>
-                    <th>Input Preview</th>
+                    <th>Type</th>
+                    <th>Preview</th>
                     <th>Result</th>
-                    <th>Confidence</th>
+                    <th>Detection score</th>
                     <th>Date</th>
                     <th style={{ textAlign: 'right' }}>Action</th>
                   </tr>
@@ -147,14 +150,14 @@ const ScanHistory = ({
                       }}
                     >
                       <td>
-                        <span className="badge badge-neutral">{item.type}</span>
+                        <span className="badge badge-neutral">{getSimpleTypeLabel(item.type)}</span>
                       </td>
                       <td style={{ maxWidth: '300px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {item.source}
                       </td>
                       <td>
                         <span className={`badge ${getVerdictBadgeClass(item.verdict)}`}>
-                          {item.verdict}
+                          {getSimpleVerdictLabel(item.verdict, item.type)}
                         </span>
                       </td>
                       <td className="tabular-nums" style={{ fontWeight: 600 }}>
@@ -167,8 +170,8 @@ const ScanHistory = ({
                         <button
                           type="button"
                           onClick={(e) => onDeleteScan(item.id, e)}
-                          title="Delete scan"
-                          aria-label="Delete scan"
+                          title="Delete check"
+                          aria-label="Delete check"
                           style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.3rem' }}
                         >
                           <Trash2 size={14} />
@@ -192,13 +195,15 @@ const ScanHistory = ({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-                    <span className="badge badge-neutral">{item.type}</span>
+                    <span className="badge badge-neutral">{getSimpleTypeLabel(item.type)}</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span className={`badge ${getVerdictBadgeClass(item.verdict)}`}>{item.verdict}</span>
+                      <span className={`badge ${getVerdictBadgeClass(item.verdict)}`}>
+                        {getSimpleVerdictLabel(item.verdict, item.type)}
+                      </span>
                       <button
                         type="button"
                         onClick={(e) => onDeleteScan(item.id, e)}
-                        aria-label="Delete scan"
+                        aria-label="Delete check"
                         style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem' }}
                       >
                         <Trash2 size={14} />
@@ -209,7 +214,7 @@ const ScanHistory = ({
                     {item.source}
                   </p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    <span className="tabular-nums">Confidence: <strong>{item.confidence ?? item.score}%</strong></span>
+                    <span className="tabular-nums">Detection score: <strong>{item.confidence ?? item.score}%</strong></span>
                     <span>{formatDate(item.created_at)}</span>
                   </div>
                 </div>
@@ -224,7 +229,7 @@ const ScanHistory = ({
         <div className="panel" style={{ borderLeft: '3px solid var(--primary)' }}>
           <div className="panel-header">
             <div>
-              <h3 className="panel-title">Scan Details</h3>
+              <h3 className="panel-title">Check Details</h3>
               <p className="panel-subtitle">{formatDate(selectedScan.created_at)}</p>
             </div>
             <button
@@ -241,27 +246,23 @@ const ScanHistory = ({
             <div>
               <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Result</span>
               <div style={{ marginTop: '0.2rem' }}>
-                <span className={`badge ${getVerdictBadgeClass(selectedScan.verdict)}`}>{selectedScan.verdict}</span>
+                <span className={`badge ${getVerdictBadgeClass(selectedScan.verdict)}`}>
+                  {getSimpleVerdictLabel(selectedScan.verdict, selectedScan.type)}
+                </span>
               </div>
             </div>
             <div>
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Confidence</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Detection score</span>
               <p className="tabular-nums" style={{ fontWeight: 600, marginTop: '0.2rem' }}>{selectedScan.confidence ?? selectedScan.score}%</p>
             </div>
             <div>
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Response Time</span>
-              <p className="tabular-nums" style={{ fontWeight: 600, marginTop: '0.2rem' }}>{selectedScan.latency_ms} ms</p>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Type</span>
+              <p style={{ fontWeight: 600, marginTop: '0.2rem' }}>{getSimpleTypeLabel(selectedScan.type)}</p>
             </div>
-            {selectedScan.details?.model_name && (
-              <div>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Model</span>
-                <p style={{ fontWeight: 600, marginTop: '0.2rem' }}>{selectedScan.details.model_name}</p>
-              </div>
-            )}
           </div>
 
           <div style={{ fontSize: '0.82rem' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Input Preview</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Preview</span>
             <p style={{
               padding: '0.7rem 0.9rem',
               backgroundColor: 'var(--bg-subtle)',
@@ -276,15 +277,15 @@ const ScanHistory = ({
 
           {selectedScan.details?.explanations && selectedScan.details.explanations.length > 0 && (
             <div style={{ marginTop: '0.85rem' }}>
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Key Linguistic Indicators</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Why this result was given</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.35rem' }}>
                 {selectedScan.details.explanations.map((exp, idx) => (
                   <span
                     key={idx}
-                    className={`badge ${exp.category === 'suspicious_marker' ? 'badge-danger' : 'badge-success'}`}
-                    style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
+                    className={`badge ${exp.category === 'suspicious_marker' ? 'badge-warning' : 'badge-success'}`}
+                    style={{ fontSize: '0.75rem' }}
                   >
-                    &quot;{exp.token}&quot; ({exp.weight})
+                    &quot;{exp.token}&quot;
                   </span>
                 ))}
               </div>

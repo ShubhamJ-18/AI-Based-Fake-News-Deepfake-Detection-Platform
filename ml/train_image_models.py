@@ -29,7 +29,7 @@ from torchvision import transforms, models
 
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
-    roc_auc_score, confusion_matrix, roc_curve
+    roc_auc_score, confusion_matrix, roc_curve, brier_score_loss
 )
 
 import matplotlib
@@ -203,21 +203,52 @@ def train_model(model, train_loader, val_loader, criterion, optimizer, epochs=8,
     model.load_state_dict(best_weights)
     return model, history, total_time
 
-def evaluate_on_test(model, test_loader):
+def calibrate_temperature(model, val_loader):
+    """Fit a scalar temperature on the validation set to reduce overconfident logits."""
+    model.eval()
+    logits_list = []
+    labels_list = []
+    with torch.no_grad():
+        for images, labels in val_loader:
+            images = images.to(device)
+            outputs = model(images).squeeze(1).cpu()
+            logits_list.append(outputs)
+            labels_list.append(labels)
+
+    val_logits = torch.cat(logits_list)
+    val_labels = torch.cat(labels_list).float()
+
+    log_temp = torch.zeros(1, requires_grad=True)
+    optimizer = optim.LBFGS([log_temp], lr=0.1, max_iter=50)
+    bce = nn.BCEWithLogitsLoss()
+
+    def closure():
+        optimizer.zero_grad()
+        temp = torch.exp(log_temp).clamp(min=0.5, max=10.0)
+        loss = bce(val_logits / temp, val_labels)
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+    fitted_temp = float(torch.exp(log_temp).clamp(min=0.5, max=10.0).item())
+    return round(fitted_temp, 4)
+
+
+def evaluate_on_split(model, loader, temperature=1.0, threshold=0.5):
     model.eval()
     all_preds = []
     all_probs = []
     all_targets = []
     
     with torch.no_grad():
-        for images, labels in test_loader:
+        for images, labels in loader:
             images = images.to(device)
-            outputs = model(images)
+            outputs = model(images) / temperature
             probs = torch.sigmoid(outputs).squeeze().cpu().numpy()
             
             if probs.ndim == 0:
                 probs = np.array([probs.item()])
-            preds = (probs >= 0.5).astype(int)
+            preds = (probs >= threshold).astype(int)
             
             all_probs.extend(probs.tolist())
             all_preds.extend(preds.tolist())
@@ -228,7 +259,11 @@ def evaluate_on_test(model, test_loader):
     rec = float(recall_score(all_targets, all_preds, zero_division=0))
     f1 = float(f1_score(all_targets, all_preds, zero_division=0))
     roc_auc = float(roc_auc_score(all_targets, all_probs))
-    cm = confusion_matrix(all_targets, all_preds).tolist()
+    brier = float(brier_score_loss(all_targets, all_probs))
+    cm = confusion_matrix(all_targets, all_preds)
+    tn, fp, fn, tp = cm.ravel()
+    false_positive_rate = float(fp / (fp + tn)) if (fp + tn) > 0 else 0.0
+    false_negative_rate = float(fn / (fn + tp)) if (fn + tp) > 0 else 0.0
     
     fpr, tpr, _ = roc_curve(all_targets, all_probs)
     
@@ -238,7 +273,10 @@ def evaluate_on_test(model, test_loader):
         "recall": rec,
         "f1_score": f1,
         "roc_auc": roc_auc,
-        "confusion_matrix": cm,
+        "brier_score": brier,
+        "false_positive_rate": false_positive_rate,
+        "false_negative_rate": false_negative_rate,
+        "confusion_matrix": cm.tolist(),
         "fpr": fpr.tolist(),
         "tpr": tpr.tolist()
     }
@@ -252,12 +290,12 @@ def run_image_training():
     val_csv = os.path.join(SPLITS_DIR, "image_val.csv")
     test_csv = os.path.join(SPLITS_DIR, "image_test.csv")
     
-    # Preprocessing Transforms
+    # Preprocessing Transforms (consistent center-square crop + resize with robustness augmentations)
     train_transforms = transforms.Compose([
-        transforms.Resize((128, 128)),
+        transforms.RandomResizedCrop((128, 128), scale=(0.82, 1.0), ratio=(0.95, 1.05)),
         transforms.RandomHorizontalFlip(p=0.5),
         transforms.RandomRotation(degrees=10),
-        transforms.ColorJitter(brightness=0.1, contrast=0.1),
+        transforms.ColorJitter(brightness=0.15, contrast=0.15, saturation=0.1),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     ])
@@ -285,15 +323,29 @@ def run_image_training():
     cnn_model = TrustShieldCNN().to(device)
     cnn_optimizer = optim.Adam(cnn_model.parameters(), lr=0.0005, weight_decay=1e-4)
     trained_cnn, cnn_history, cnn_time = train_model(
-        cnn_model, train_loader, val_loader, criterion, cnn_optimizer, epochs=6, model_name="TrustShield_Custom_CNN"
+        cnn_model, train_loader, val_loader, criterion, cnn_optimizer, epochs=10, model_name="TrustShield_Custom_CNN"
     )
-    cnn_eval = evaluate_on_test(trained_cnn, test_loader)
+    temperature = calibrate_temperature(trained_cnn, val_loader)
+    val_eval = evaluate_on_split(trained_cnn, val_loader, temperature=temperature, threshold=0.5)
+    cnn_eval = evaluate_on_split(trained_cnn, test_loader, temperature=temperature, threshold=0.5)
     cnn_eval["training_duration_seconds"] = round(cnn_time, 2)
+    cnn_eval["temperature"] = temperature
+    cnn_eval["validation_metrics"] = {
+        "accuracy": val_eval["accuracy"],
+        "precision": val_eval["precision"],
+        "recall": val_eval["recall"],
+        "f1_score": val_eval["f1_score"],
+        "roc_auc": val_eval["roc_auc"],
+        "brier_score": val_eval["brier_score"],
+        "false_positive_rate": val_eval["false_positive_rate"],
+        "false_negative_rate": val_eval["false_negative_rate"]
+    }
     
     print("\n---------------------------------------------------------")
-    print(f"[+] Custom CNN Test Accuracy:  {cnn_eval['accuracy']*100:.2f}%")
-    print(f"[+] Custom CNN Test F1-Score:  {cnn_eval['f1_score']*100:.2f}%")
-    print(f"[+] Custom CNN Test ROC-AUC:   {cnn_eval['roc_auc']:.4f}")
+    print(f"[+] Fitted Validation Temperature: {temperature:.4f}")
+    print(f"[+] Custom CNN Val  Acc: {val_eval['accuracy']*100:.2f}% | FPR: {val_eval['false_positive_rate']*100:.2f}% | Brier: {val_eval['brier_score']:.4f}")
+    print(f"[+] Custom CNN Test Acc: {cnn_eval['accuracy']*100:.2f}% | F1: {cnn_eval['f1_score']*100:.2f}% | FPR: {cnn_eval['false_positive_rate']*100:.2f}% | FNR: {cnn_eval['false_negative_rate']*100:.2f}%")
+    print(f"[+] Custom CNN Test ROC-AUC:   {cnn_eval['roc_auc']:.4f} | Brier: {cnn_eval['brier_score']:.4f}")
     print("---------------------------------------------------------")
     
     # Save Custom CNN weights
@@ -309,10 +361,17 @@ def run_image_training():
         "architecture": "8-layer Deep Conv2D + BatchNorm + AdaptiveAvgPool + Dense",
         "input_tensor_shape": [1, 3, 128, 128],
         "training_samples": len(train_ds),
+        "validation_samples": len(val_ds),
         "test_samples": len(test_ds),
+        "temperature": temperature,
+        "thresholds": {
+            "manipulated_min": 0.65,
+            "authentic_max": 0.35
+        },
+        "dataset_scope_note": "Trained on 224x224 aligned face portraits (140k Real and Fake Faces subset). Real-world camera photos outside this distribution may trigger false positives.",
         "evaluation": cnn_eval,
         "trained_at": pd.Timestamp.now().isoformat(),
-        "version": "v1.1.0-production"
+        "version": "v1.2.0-calibrated"
     }
     with open(os.path.join(ML_MODELS_DIR, "image_model_metadata.json"), "w", encoding="utf-8") as f:
         json.dump(img_metadata, f, indent=2)

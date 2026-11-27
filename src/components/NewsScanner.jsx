@@ -4,22 +4,26 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  Clock,
   RefreshCw,
   RotateCcw,
   Info,
   ArrowRight
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { getSimpleVerdictLabel, getVerdictBadgeClass } from '../utils/formatters';
 
 const SAMPLE_REAL = "The United States Federal Reserve announced a quarter-point benchmark interest rate adjustment following its regular monetary policy meeting in Washington, citing stabilized inflation metrics and moderate employment growth across industrial sectors.";
 
 const SAMPLE_FAKE = "Breaking: Secret government illuminati agenda exposed in leaked emergency documents! Billionaire elite revealed to be controlling global weather modification machines and suppressing miracle cancer cure from the public. Must share immediately before media deletes!";
 
-function getVerdictLabel(verdict) {
-  if (verdict === 'REAL') return 'REAL / LIKELY CREDIBLE';
-  if (verdict === 'FAKE') return 'FAKE / MISLEADING';
-  return 'UNCERTAIN';
+function getNewsExplanation(verdict) {
+  if (verdict === 'REAL') {
+    return 'This text uses writing patterns more commonly seen in reliable reporting. However, this does not prove every claim is true.';
+  }
+  if (verdict === 'FAKE') {
+    return 'This text contains writing patterns often found in misleading or sensational stories. This result is not proof that the story is false.';
+  }
+  return 'There is not enough clear evidence in the writing style to decide. Try checking with trusted news sources.';
 }
 
 const NewsScanner = ({ onScan, onViewHistory }) => {
@@ -44,8 +48,10 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
   const handleAnalyze = async (e) => {
     if (e) e.preventDefault();
     if (loading) return;
-    if (!text.trim() || text.trim().length < 10) {
-      setError('Please enter at least 10 characters of article or claim text to analyze.');
+
+    const trimmed = text.trim();
+    if (trimmed.length < 10) {
+      setError('Please enter at least 10 characters of text to check.');
       return;
     }
 
@@ -57,83 +63,72 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
       const response = await fetch(`${API_BASE_URL}/api/v1/analyze/text`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
+        body: JSON.stringify({ text: trimmed })
       });
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
-        if (errData.error) {
-          throw new Error(errData.error);
-        }
-        if (response.status === 502 || response.status === 503) {
-          throw new Error('The analysis service is starting up. Please try again shortly.');
-        }
-        if (response.status === 504 || response.status === 408) {
-          throw new Error('The analysis is taking longer than expected. Please retry.');
-        }
-        if (response.status === 400 || response.status === 422) {
-          throw new Error('The article could not be analyzed. Please check your input.');
-        }
-        throw new Error('The analysis service is temporarily unavailable. Please try again.');
+        throw new Error(errData.error || 'We could not check this text right now. Please try again.');
       }
 
       const data = await response.json();
       setResult(data);
       if (onScan) onScan(data);
     } catch (err) {
-      setError(err.message || 'The analysis service is temporarily unavailable. Please try again.');
+      setError(err.message || 'Unable to reach the checking service. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const loadSample = (sampleText) => {
-    setText(sampleText);
-    setResult(null);
-    setError(null);
-  };
-
-  const handleClear = () => {
+  const handleReset = () => {
     setText('');
     setResult(null);
     setError(null);
   };
 
+  const reliabilityScore = typeof result?.score === 'number' ? Math.round(result.score) : 0;
+  const borderAccent = result?.verdict === 'REAL'
+    ? 'var(--success)'
+    : result?.verdict === 'FAKE'
+      ? 'var(--warning)'
+      : 'var(--border-color)';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {/* Input Form */}
-      <form className="panel" onSubmit={handleAnalyze}>
+      {/* Input Panel */}
+      <form onSubmit={handleAnalyze} className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">News Credibility Scanner</h2>
+            <h2 className="panel-title">News Checker</h2>
             <p className="panel-subtitle">
-              Paste a news headline or full article to evaluate credibility and misleading language patterns.
+              Paste a news headline or article below to check for writing patterns often seen in misleading stories.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={() => loadSample(SAMPLE_REAL)}
+              onClick={() => { setText(SAMPLE_REAL); setError(null); setResult(null); }}
               disabled={loading}
             >
-              Sample Real Article
+              Try reliable example
             </button>
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              onClick={() => loadSample(SAMPLE_FAKE)}
+              onClick={() => { setText(SAMPLE_FAKE); setError(null); setResult(null); }}
               disabled={loading}
             >
-              Sample Misleading Claim
+              Try misleading example
             </button>
             {text && (
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                onClick={handleClear}
+                onClick={handleReset}
                 disabled={loading}
-                title="Clear input"
+                title="Clear text"
               >
                 <RotateCcw size={12} />
                 <span>Clear</span>
@@ -142,9 +137,9 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
           </div>
         </div>
 
-        <div>
-          <label htmlFor="news-scanner-input" className="sr-only" style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden' }}>
-            News article or claim text
+        <div className="form-group">
+          <label className="form-label" htmlFor="news-scanner-input">
+            Article or claim text
           </label>
           <textarea
             id="news-scanner-input"
@@ -154,7 +149,7 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
               setText(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="Paste news headline, article body, or claim text here..."
+            placeholder="Paste a news headline, article, or claim here..."
             rows={7}
             disabled={loading}
           />
@@ -170,7 +165,7 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
             <span className="tabular-nums">
               {charCount.toLocaleString()} characters • {wordCount.toLocaleString()} words
             </span>
-            <span>Minimum 10 characters required</span>
+            <span>At least 10 characters needed</span>
           </div>
         </div>
 
@@ -196,8 +191,8 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
             {loading
               ? (slowLoading
-                  ? 'Waking up analysis service (initial startup may take up to a minute)...'
-                  : 'Analysis is underway. Please wait...')
+                  ? 'Analysis service is starting up. This may take up to a minute the first time. Please wait.'
+                  : 'Checking writing patterns. Please wait...')
               : ''}
           </span>
           <button
@@ -208,12 +203,12 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
             {loading ? (
               <>
                 <RefreshCw size={14} className="spin-icon" />
-                <span>Analyzing Article...</span>
+                <span>Checking...</span>
               </>
             ) : (
               <>
                 <FileText size={14} />
-                <span>Analyze News</span>
+                <span>Check News</span>
               </>
             )}
           </button>
@@ -222,131 +217,102 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
 
       {/* Results Card */}
       {result && (
-        <div
-          className="panel"
-          style={{
-            borderLeft: `3px solid ${
-              result.verdict === 'REAL' ? 'var(--success)' : result.verdict === 'FAKE' ? 'var(--danger)' : 'var(--warning)'
-            }`
-          }}
-        >
-          <div className="panel-header">
+        <div className="panel" style={{ borderLeft: `3px solid ${borderAccent}` }}>
+          <div className="panel-header" style={{ alignItems: 'flex-start' }}>
             <div>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
-                Analysis Result
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Check Result
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                <span className={`badge ${result.verdict === 'REAL' ? 'badge-success' : result.verdict === 'FAKE' ? 'badge-danger' : 'badge-warning'}`}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
+                <span className={`badge ${getVerdictBadgeClass(result.verdict)}`}>
                   {result.verdict === 'REAL' && <CheckCircle2 size={13} />}
                   {result.verdict === 'FAKE' && <XCircle size={13} />}
                   {result.verdict === 'UNVERIFIED' && <AlertTriangle size={13} />}
-                  {getVerdictLabel(result.verdict)}
+                  {getSimpleVerdictLabel(result.verdict, 'Text Scan')}
                 </span>
-                {typeof result.confidence === 'number' && (
-                  <span className="tabular-nums" style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                    Confidence: <strong style={{ color: 'var(--text-primary)' }}>{result.confidence}%</strong>
-                  </span>
-                )}
               </div>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: '0.55rem', lineHeight: 1.5, maxWidth: '640px' }}>
+                {getNewsExplanation(result.verdict)}
+              </p>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', flexWrap: 'wrap' }}>
-              <div style={{ textAlign: 'right' }}>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-                  Credibility Score
-                </span>
-                <div
-                  className="tabular-nums"
-                  style={{
-                    fontSize: '1.5rem',
-                    fontWeight: 700,
-                    lineHeight: 1.1,
-                    color: result.score >= 60 ? 'var(--success-text)' : result.score <= 35 ? 'var(--danger-text)' : 'var(--warning-text)'
-                  }}
-                >
-                  {result.score}%
-                </div>
-              </div>
-
-              <div style={{
-                borderLeft: '1px solid var(--border-color)',
-                paddingLeft: '1rem',
-                fontSize: '0.75rem',
-                color: 'var(--text-muted)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.2rem'
-              }}>
-                <span className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Clock size={12} /> {result.latency_ms || result.details?.ml_inference_time_ms || 2} ms
-                </span>
-                {result.details?.model_name && (
-                  <span>Model: {result.details.model_name}</span>
-                )}
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Detection score
+              </span>
+              <div
+                className="tabular-nums"
+                style={{
+                  fontSize: '1.5rem',
+                  fontWeight: 700,
+                  lineHeight: 1.15,
+                  marginTop: '0.15rem',
+                  color: result.verdict === 'REAL' ? 'var(--success-text)' : result.verdict === 'FAKE' ? 'var(--warning-text)' : 'var(--text-primary)'
+                }}
+              >
+                {reliabilityScore}%
               </div>
             </div>
           </div>
 
-          {/* Probability Distribution */}
-          <div style={{ marginBottom: '1.15rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-              <span className="tabular-nums">
-                Credible: <strong>{result.details?.probabilities?.REAL ?? result.score}%</strong>
-              </span>
-              <span className="tabular-nums">
-                Misleading: <strong>{result.details?.probabilities?.FAKE ?? (100 - result.score).toFixed(2)}%</strong>
-              </span>
+          {/* Visual Score Bar */}
+          <div style={{ marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+              <span>Reliable writing pattern</span>
+              <span>Misleading writing pattern</span>
             </div>
             <div className="progress-track">
               <div
                 className="progress-fill"
                 style={{
-                  width: `${result.details?.probabilities?.REAL ?? result.score}%`,
+                  width: `${reliabilityScore}%`,
                   backgroundColor: 'var(--success)'
                 }}
               />
               <div
                 className="progress-fill"
                 style={{
-                  width: `${result.details?.probabilities?.FAKE ?? (100 - result.score)}%`,
-                  backgroundColor: 'var(--danger)'
+                  width: `${Math.max(0, 100 - reliabilityScore)}%`,
+                  backgroundColor: 'var(--warning)'
                 }}
               />
             </div>
+            <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.45rem', lineHeight: 1.45 }}>
+              This score shows how strongly the writing style matches patterns seen in reliable versus misleading articles. It is not a fact-check.
+            </p>
           </div>
 
-          {/* Linguistic Indicators */}
+          {/* Why this result was given */}
           {result.details?.explanations && result.details.explanations.length > 0 && (
             <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
               <h4 style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
-                Key Linguistic Indicators
+                Why this result was given
               </h4>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
-                Words and phrases in the text that most influenced this classification:
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
+                Words and phrases in the text that stood out during the check:
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                 {result.details.explanations.map((exp, idx) => (
                   <span
                     key={idx}
-                    className={`badge ${exp.category === 'suspicious_marker' ? 'badge-danger' : 'badge-success'}`}
-                    style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
+                    className={`badge ${exp.category === 'suspicious_marker' ? 'badge-warning' : 'badge-success'}`}
+                    style={{ fontSize: '0.75rem' }}
                   >
-                    <span>&quot;{exp.token}&quot;</span>
-                    <span style={{ opacity: 0.75 }}>({exp.weight > 0 ? `+${exp.weight}` : exp.weight})</span>
+                    &quot;{exp.token}&quot;
                   </span>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Footer Notice + View in History */}
+          {/* Disclaimer + View in Scan History */}
           <div style={{
             marginTop: '1rem',
-            padding: '0.7rem 0.9rem',
+            padding: '0.75rem 0.9rem',
             backgroundColor: 'var(--bg-subtle)',
             border: '1px solid var(--border-color)',
             borderRadius: 'var(--radius-sm)',
-            fontSize: '0.76rem',
+            fontSize: '0.78rem',
             color: 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
@@ -357,7 +323,7 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', flex: '1 1 300px' }}>
               <Info size={14} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-muted)' }} />
               <span>
-                This score reflects automated language pattern analysis and does not replace independent fact-checking.
+                This tool checks for patterns that may indicate misleading content. It cannot independently confirm whether every statement is true.
               </span>
             </div>
             {onViewHistory && (

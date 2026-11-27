@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  Clock,
   Eye,
   RefreshCw,
   Info,
@@ -13,6 +12,27 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { getSimpleVerdictLabel, getChanceLevel } from '../utils/formatters';
+
+function getImageExplanation(verdict) {
+  if (verdict === 'MANIPULATED') {
+    return 'Some parts of this image may have been edited or generated. This result is not proof that the image is fake.';
+  }
+  if (verdict === 'AUTHENTIC') {
+    return 'We did not find strong signs of editing in this image. However, this does not guarantee that the image is genuine.';
+  }
+  return 'We could not reliably determine whether this image has been edited. Try uploading a clearer, original image.';
+}
+
+const FALSE_POSITIVE_REASONS = [
+  'Camera processing',
+  'Image compression (for example, from messaging apps or social media)',
+  'Filters or light editing',
+  'Lighting conditions',
+  'Resizing or cropping',
+  'Unfamiliar image patterns',
+  'Limitations of the training dataset'
+];
 
 const MediaScanner = ({ onScan, onViewHistory }) => {
   const [file, setFile] = useState(null);
@@ -38,21 +58,23 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
 
     const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!validTypes.includes(selectedFile.type)) {
-      setError(`Unsupported file format (${selectedFile.type || 'unknown'}). Please upload a JPEG, PNG, or WebP image.`);
+      setError('Please upload a JPEG, PNG, or WebP photo.');
       return;
     }
 
     if (selectedFile.size > 10 * 1024 * 1024) {
-      setError('File size exceeds the 10 MB maximum limit.');
+      setError('This file is too large. Please choose a photo under 10 MB.');
       return;
     }
 
+    setFile(selectedFile);
     setError(null);
     setResult(null);
-    setFile(selectedFile);
 
     const reader = new FileReader();
-    reader.onload = (e) => setPreviewUrl(e.target.result);
+    reader.onloadend = () => {
+      setPreviewUrl(reader.result);
+    };
     reader.readAsDataURL(selectedFile);
   };
 
@@ -67,7 +89,7 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
   const handleAnalyze = async () => {
     if (loading) return;
     if (!file) {
-      setError('Please select or drop an image file to analyze.');
+      setError('Please choose or drop a photo to check.');
       return;
     }
 
@@ -86,14 +108,14 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || `Unable to complete image analysis (HTTP ${response.status}).`);
+        throw new Error(errData.error || 'We could not check this photo right now. Please try again.');
       }
 
       const data = await response.json();
       setResult(data);
       if (onScan) onScan(data);
     } catch (err) {
-      setError(err.message || 'Unable to reach the image analysis service. Please try again.');
+      setError(err.message || 'Unable to reach the photo checking service. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -109,15 +131,29 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
     }
   };
 
+  const detectionScore = typeof result?.score === 'number' ? Number(result.score.toFixed(1)) : 0;
+  const chanceLevel = getChanceLevel(detectionScore);
+  const isHighRisk = result?.verdict === 'MANIPULATED' && detectionScore >= 75;
+  const badgeClass = result?.verdict === 'AUTHENTIC'
+    ? 'badge-success'
+    : isHighRisk
+      ? 'badge-danger'
+      : 'badge-warning';
+  const borderAccent = result?.verdict === 'AUTHENTIC'
+    ? 'var(--success)'
+    : isHighRisk
+      ? 'var(--danger)'
+      : 'var(--warning)';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       {/* Upload Panel */}
       <div className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Deepfake Image Detector</h2>
+            <h2 className="panel-title">Photo Checker</h2>
             <p className="panel-subtitle">
-              Upload a facial image to inspect for signs of AI generation or digital manipulation.
+              Upload a photo to check for possible signs of editing or AI generation.
             </p>
           </div>
           {previewUrl && (
@@ -129,7 +165,7 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
                 disabled={loading}
               >
                 <RotateCcw size={12} />
-                <span>Replace Image</span>
+                <span>Test Another Photo</span>
               </button>
               <button
                 type="button"
@@ -178,10 +214,10 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
               </div>
               <div>
                 <p style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)', marginBottom: '0.2rem' }}>
-                  Drag and drop an image here, or click to browse
+                  Drag and drop a photo here, or click to choose a file
                 </p>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
-                  Accepted formats: JPEG, PNG, WebP • Maximum file size: 10 MB
+                  Supports JPEG, PNG, and WebP • Maximum size: 10 MB
                 </p>
               </div>
             </div>
@@ -190,7 +226,7 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
               <div style={{ position: 'relative', display: 'inline-block', maxWidth: '340px' }}>
                 <img
                   src={previewUrl}
-                  alt={`Preview of ${file?.name || 'uploaded image'}`}
+                  alt={`Preview of ${file?.name || 'uploaded photo'}`}
                   style={{
                     maxWidth: '100%',
                     maxHeight: '290px',
@@ -200,35 +236,6 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
                     display: 'block'
                   }}
                 />
-                {result && result.details?.bounding_box && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '15%',
-                      left: '15%',
-                      width: '70%',
-                      height: '70%',
-                      border: `2px solid ${result.verdict === 'AUTHENTIC' ? 'var(--success)' : 'var(--danger)'}`,
-                      borderRadius: '4px',
-                      pointerEvents: 'none'
-                    }}
-                  >
-                    <span style={{
-                      position: 'absolute',
-                      top: '-9px',
-                      left: '6px',
-                      fontSize: '0.65rem',
-                      fontWeight: 700,
-                      padding: '1px 5px',
-                      backgroundColor: result.verdict === 'AUTHENTIC' ? 'var(--success)' : 'var(--danger)',
-                      color: '#ffffff',
-                      borderRadius: '2px',
-                      letterSpacing: '0.04em'
-                    }}>
-                      ANALYZED REGION
-                    </span>
-                  </div>
-                )}
               </div>
               <div className="tabular-nums" style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
                 {file.name} • {(file.size / 1024).toFixed(1)} KB
@@ -262,8 +269,8 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               {loading
                 ? (slowLoading
-                    ? 'Waking up analysis service (initial startup may take up to a minute)...'
-                    : 'Analyzing image authenticity. Please wait...')
+                    ? 'Analysis service is starting up. This may take up to a minute the first time. Please wait.'
+                    : 'Checking photo for signs of editing. Please wait...')
                 : ''}
             </span>
             <button
@@ -275,12 +282,12 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
               {loading ? (
                 <>
                   <RefreshCw size={14} className="spin-icon" />
-                  <span>Analyzing Image...</span>
+                  <span>Checking Photo...</span>
                 </>
               ) : (
                 <>
                   <Eye size={14} />
-                  <span>Analyze Image</span>
+                  <span>Check Photo</span>
                 </>
               )}
             </button>
@@ -290,114 +297,108 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
 
       {/* Results Card */}
       {result && (
-        <div
-          className="panel"
-          style={{
-            borderLeft: `3px solid ${
-              result.verdict === 'AUTHENTIC' ? 'var(--success)' : result.verdict === 'MANIPULATED' ? 'var(--danger)' : 'var(--warning)'
-            }`
-          }}
-        >
-          <div className="panel-header">
+        <div className="panel" style={{ borderLeft: `3px solid ${borderAccent}` }}>
+          <div className="panel-header" style={{ alignItems: 'flex-start' }}>
             <div>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
-                Detection Result
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Check Result
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                <span className={`badge ${result.verdict === 'AUTHENTIC' ? 'badge-success' : result.verdict === 'MANIPULATED' ? 'badge-danger' : 'badge-warning'}`}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
+                <span className={`badge ${badgeClass}`}>
                   {result.verdict === 'AUTHENTIC' && <CheckCircle2 size={13} />}
                   {result.verdict === 'MANIPULATED' && <XCircle size={13} />}
                   {result.verdict === 'UNCERTAIN' && <AlertTriangle size={13} />}
-                  {result.verdict}
+                  {getSimpleVerdictLabel(result.verdict, 'Media Scan')}
                 </span>
-                {typeof result.confidence === 'number' && (
-                  <span className="tabular-nums" style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                    Confidence: <strong style={{ color: 'var(--text-primary)' }}>{result.confidence}%</strong>
-                  </span>
-                )}
               </div>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: '0.55rem', lineHeight: 1.5, maxWidth: '640px' }}>
+                {getImageExplanation(result.verdict)}
+              </p>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', flexWrap: 'wrap' }}>
-              <div style={{ textAlign: 'right' }}>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-                  Manipulation Risk
-                </span>
-                <div
-                  className="tabular-nums"
-                  style={{
-                    fontSize: '1.5rem',
-                    fontWeight: 700,
-                    lineHeight: 1.1,
-                    color: result.score >= 60 ? 'var(--danger-text)' : result.score <= 40 ? 'var(--success-text)' : 'var(--warning-text)'
-                  }}
-                >
-                  {result.score}%
-                </div>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                Detection score
+              </span>
+              <div
+                className="tabular-nums"
+                style={{
+                  fontSize: '1.5rem',
+                  fontWeight: 700,
+                  lineHeight: 1.15,
+                  marginTop: '0.15rem',
+                  color: result.verdict === 'AUTHENTIC' ? 'var(--success-text)' : isHighRisk ? 'var(--danger-text)' : 'var(--warning-text)'
+                }}
+              >
+                {detectionScore}%
               </div>
-
-              <div style={{
-                borderLeft: '1px solid var(--border-color)',
-                paddingLeft: '1rem',
-                fontSize: '0.75rem',
-                color: 'var(--text-muted)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.2rem'
-              }}>
-                <span className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Clock size={12} /> {result.latency_ms || result.details?.ml_inference_time_ms || 12} ms
-                </span>
-                {result.details?.model_name && (
-                  <span>Model: {result.details.model_name}</span>
-                )}
-              </div>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                Chance of image editing detected: <strong>{chanceLevel}</strong>
+              </span>
             </div>
           </div>
 
-          {/* Probability Spectrum */}
-          <div style={{ marginBottom: '1.15rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-              <span className="tabular-nums">Authentic: <strong>{(100 - result.score).toFixed(1)}%</strong></span>
-              <span className="tabular-nums">Manipulated / Synthetic: <strong>{result.score.toFixed(1)}%</strong></span>
+          {/* Visual Score Bar & Explanation */}
+          <div style={{ marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+              <span>Low editing signal</span>
+              <span>High editing signal</span>
             </div>
             <div className="progress-track">
               <div
                 className="progress-fill"
                 style={{
-                  width: `${100 - result.score}%`,
-                  backgroundColor: 'var(--success)'
-                }}
-              />
-              <div
-                className="progress-fill"
-                style={{
-                  width: `${result.score}%`,
-                  backgroundColor: 'var(--danger)'
+                  width: `${detectionScore}%`,
+                  backgroundColor: result.verdict === 'AUTHENTIC' ? 'var(--success)' : isHighRisk ? 'var(--danger)' : 'var(--warning)'
                 }}
               />
             </div>
+            <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.45rem', lineHeight: 1.45 }}>
+              {detectionScore >= 65
+                ? `The system produced a high detection score (${detectionScore}%). This means it noticed unusual visual patterns—not that there is a ${detectionScore}% certainty the image is fake.`
+                : `This score (${detectionScore}%) reflects how strongly the image matched patterns seen in edited examples during testing.`}
+            </p>
           </div>
 
-          {/* Explanation & History Link */}
+          {/* Honest False-Positive Warning & Common Causes */}
           <div style={{
-            padding: '0.7rem 0.9rem',
-            backgroundColor: 'var(--bg-subtle)',
-            border: '1px solid var(--border-color)',
+            padding: '0.8rem 0.95rem',
+            backgroundColor: 'var(--warning-subtle)',
+            border: '1px solid var(--warning-border)',
             borderRadius: 'var(--radius-sm)',
-            fontSize: '0.76rem',
-            color: 'var(--text-secondary)',
+            fontSize: '0.79rem',
+            color: 'var(--text-primary)',
+            marginBottom: '0.9rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', fontWeight: 600 }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--warning-text)' }} />
+              <span>
+                AI detection can make mistakes. Genuine photos may sometimes be flagged as edited, and edited images may sometimes go undetected.
+              </span>
+            </div>
+            <div style={{ marginTop: '0.55rem', paddingLeft: '1.35rem', color: 'var(--text-secondary)' }}>
+              <div style={{ fontWeight: 600, marginBottom: '0.25rem', color: 'var(--text-primary)' }}>
+                Common reasons a genuine photo can be flagged include:
+              </div>
+              <ul style={{ margin: 0, paddingLeft: '1.1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.15rem 1rem' }}>
+                {FALSE_POSITIVE_REASONS.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* Footer Action */}
+          <div style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '0.75rem'
           }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', flex: '1 1 300px' }}>
-              <Info size={14} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-muted)' }} />
-              <span>
-                This analysis checks facial images for visual artifacts and blending inconsistencies. Automated results are probabilistic indicators and do not replace human or cryptographic verification.
-              </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              <Info size={14} style={{ flexShrink: 0 }} />
+              <span>Your original photo stays unchanged so you can test another image anytime.</span>
             </div>
             {onViewHistory && (
               <button

@@ -19,7 +19,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from torchvision import transforms
-from PIL import Image
+from PIL import Image, ImageOps
 
 from fastapi import FastAPI, File, UploadFile, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -323,7 +323,7 @@ async def predict_image(file: UploadFile = File(...)):
         )
         
     try:
-        pil_img = Image.open(io.BytesIO(contents)).convert("RGB")
+        pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(contents))).convert("RGB")
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -331,29 +331,29 @@ async def predict_image(file: UploadFile = File(...)):
         )
         
     w, h = pil_img.size
-    # Face ROI extraction (Center face focus)
-    box_w = int(w * 0.70)
-    box_h = int(h * 0.70)
-    box_x = int((w - box_w) / 2)
-    box_y = int((h - box_h) / 3)
-    
-    face_crop = pil_img.crop((box_x, box_y, box_x + box_w, box_y + box_h))
+    # Match training preprocessing: preserve aspect ratio with center-square crop instead of arbitrary 70% crop
+    side = min(w, h)
+    box_x = int((w - side) / 2)
+    box_y = int((h - side) / 2)
+    face_crop = pil_img.crop((box_x, box_y, box_x + side, box_y + side))
     
     # Transform tensor
     tensor = IMAGE_TRANSFORMS(face_crop).unsqueeze(0).to(device)
+    meta = MODELS_STATE.get("image_metadata") or {}
+    temperature = float(meta.get("temperature", 1.0)) or 1.0
     
-    # Forward pass
+    # Forward pass with validation-fitted temperature scaling
     with torch.no_grad():
-        logits = cnn_model(tensor)
+        logits = cnn_model(tensor) / temperature
         prob_manipulated = float(torch.sigmoid(logits).item())
         
     manipulation_pct = round(prob_manipulated * 100, 2)
     
-    # Verdict determination
-    if manipulation_pct >= 60.0:
+    # Verdict determination with wider uncertain band to reduce false positives on borderline inputs
+    if manipulation_pct >= 65.0:
         verdict = "MANIPULATED"
         confidence = manipulation_pct
-    elif manipulation_pct <= 40.0:
+    elif manipulation_pct <= 35.0:
         verdict = "AUTHENTIC"
         confidence = round(100.0 - manipulation_pct, 2)
     else:
@@ -361,14 +361,13 @@ async def predict_image(file: UploadFile = File(...)):
         confidence = round(max(manipulation_pct, 100.0 - manipulation_pct), 2)
         
     latency_ms = round((time.time() - t0) * 1000, 2)
-    meta = MODELS_STATE.get("image_metadata") or {}
     
     return ImageAnalysisResponse(
         verdict=verdict,
         manipulation_probability=manipulation_pct,
         confidence=confidence,
         face_detected=True,
-        bounding_box={"x": box_x, "y": box_y, "width": box_w, "height": box_h},
+        bounding_box={"x": box_x, "y": box_y, "width": side, "height": side},
         model_name=meta.get("model_name", "TrustShield_Custom_CNN"),
         model_version=meta.get("version", "v1.1.0"),
         inference_time_ms=latency_ms

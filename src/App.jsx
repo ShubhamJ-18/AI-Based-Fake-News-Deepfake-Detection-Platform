@@ -22,7 +22,7 @@ import NewsScanner from './components/NewsScanner';
 import MediaScanner from './components/MediaScanner';
 import ScanHistory from './components/ScanHistory';
 import ConfirmModal from './components/ConfirmModal';
-import { formatDate, getVerdictBadgeClass } from './utils/formatters';
+import { formatDate, getVerdictBadgeClass, getSimpleVerdictLabel, getSimpleTypeLabel } from './utils/formatters';
 import { API_BASE_URL } from './config';
 
 const App = () => {
@@ -113,7 +113,7 @@ const App = () => {
 
   const handleScanComplete = () => {
     fetchData();
-    showToast('Analysis completed and saved to Scan History.');
+    showToast('Check completed and saved to Scan History.');
   };
 
   const handleViewInHistory = (record) => {
@@ -159,16 +159,16 @@ const App = () => {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'scanner-text', label: 'News Scanner', icon: FileText },
-    { id: 'scanner-media', label: 'Deepfake Detector', icon: Camera },
+    { id: 'scanner-text', label: 'News Checker', icon: FileText },
+    { id: 'scanner-media', label: 'Photo Checker', icon: Camera },
     { id: 'history', label: 'Scan History', icon: History, count: history.length }
   ];
 
   const getPageTitle = () => {
     switch (currentTab) {
       case 'dashboard': return 'Dashboard';
-      case 'scanner-text': return 'News Scanner';
-      case 'scanner-media': return 'Deepfake Detector';
+      case 'scanner-text': return 'News Checker';
+      case 'scanner-media': return 'Photo Checker';
       case 'history': return 'Scan History';
       default: return 'Dashboard';
     }
@@ -310,21 +310,21 @@ const App = () => {
           {currentTab === 'dashboard' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {/* Summary Statistics */}
-              <section aria-label="Analysis Summary" className="stats-grid">
+              <section aria-label="Check Summary" className="stats-grid">
                 <div className="panel stat-card">
                   <div className="stat-card-top">
-                    <span className="stat-label">Total Scans</span>
+                    <span className="stat-label">Total Checks</span>
                     <div className="stat-icon-box">
                       <Activity size={15} />
                     </div>
                   </div>
                   <div className="stat-value tabular-nums">{totalScans}</div>
-                  <div className="stat-hint">All completed analyses</div>
+                  <div className="stat-hint">All completed checks</div>
                 </div>
 
                 <div className="panel stat-card">
                   <div className="stat-card-top">
-                    <span className="stat-label">News Analyses</span>
+                    <span className="stat-label">News Checks</span>
                     <div className="stat-icon-box" style={{ backgroundColor: 'var(--primary-subtle)', color: 'var(--primary-text)' }}>
                       <FileText size={15} />
                     </div>
@@ -335,30 +335,30 @@ const App = () => {
 
                 <div className="panel stat-card">
                   <div className="stat-card-top">
-                    <span className="stat-label">Deepfake Analyses</span>
+                    <span className="stat-label">Photo Checks</span>
                     <div className="stat-icon-box">
                       <Camera size={15} />
                     </div>
                   </div>
                   <div className="stat-value tabular-nums">{mediaScans}</div>
-                  <div className="stat-hint">Facial images inspected</div>
+                  <div className="stat-hint">Images checked</div>
                 </div>
 
                 <div className="panel stat-card">
                   <div className="stat-card-top">
-                    <span className="stat-label">Threat Detection Rate</span>
+                    <span className="stat-label">Flagged Rate</span>
                     <div className="stat-icon-box" style={{
-                      backgroundColor: totalScans > 0 ? 'var(--danger-subtle)' : 'var(--bg-subtle)',
-                      color: totalScans > 0 ? 'var(--danger-text)' : 'var(--text-muted)'
+                      backgroundColor: totalScans > 0 ? 'var(--warning-subtle)' : 'var(--bg-subtle)',
+                      color: totalScans > 0 ? 'var(--warning-text)' : 'var(--text-muted)'
                     }}>
                       <ShieldAlert size={15} />
                     </div>
                   </div>
-                  <div className="stat-value tabular-nums" style={{ color: totalScans > 0 ? 'var(--danger-text)' : 'var(--text-primary)' }}>
+                  <div className="stat-value tabular-nums" style={{ color: totalScans > 0 ? 'var(--warning-text)' : 'var(--text-primary)' }}>
                     {detectionRate}
                   </div>
                   <div className="stat-hint">
-                    {totalScans > 0 ? 'Flagged as fake or manipulated' : 'No scans recorded yet'}
+                    {totalScans > 0 ? 'May be misleading or edited' : 'No checks yet'}
                   </div>
                 </div>
               </section>
@@ -371,10 +371,10 @@ const App = () => {
                       <div className="quick-action-icon">
                         <FileText size={17} />
                       </div>
-                      <h3>Analyze News</h3>
+                      <h3>Check News</h3>
                     </div>
                     <p className="quick-action-desc">
-                      Paste a headline or news article to evaluate credibility signals and misleading language.
+                      Paste a headline or news article to check for writing patterns often seen in misleading stories.
                     </p>
                   </div>
                   <button
@@ -382,7 +382,7 @@ const App = () => {
                     className="btn btn-primary btn-sm"
                     onClick={() => setCurrentTab('scanner-text')}
                   >
-                    <span>Open News Scanner</span>
+                    <span>Open News Checker</span>
                     <ArrowRight size={13} />
                   </button>
                 </div>
@@ -393,10 +393,10 @@ const App = () => {
                       <div className="quick-action-icon">
                         <Camera size={17} />
                       </div>
-                      <h3>Detect Deepfake</h3>
+                      <h3>Check a Photo</h3>
                     </div>
                     <p className="quick-action-desc">
-                      Upload a facial photograph to check for AI-generated or digitally manipulated features.
+                      Upload a photo to check for possible signs of editing or AI generation.
                     </p>
                   </div>
                   <button
@@ -404,7 +404,7 @@ const App = () => {
                     className="btn btn-outline btn-sm"
                     onClick={() => setCurrentTab('scanner-media')}
                   >
-                    <span>Open Deepfake Detector</span>
+                    <span>Open Photo Checker</span>
                     <ArrowRight size={13} />
                   </button>
                 </div>
@@ -414,8 +414,8 @@ const App = () => {
               <section aria-label="Recent Activity" className="panel">
                 <div className="panel-header">
                   <div>
-                    <h2 className="panel-title">Recent Activity</h2>
-                    <p className="panel-subtitle">Latest news and media verification results</p>
+                    <h2 className="panel-title">Recent Checks</h2>
+                    <p className="panel-subtitle">Your latest news and photo check results</p>
                   </div>
                   {history.length > 0 && (
                     <button
@@ -449,17 +449,17 @@ const App = () => {
                       <History size={20} />
                     </div>
                     <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
-                      No analyses yet
+                      No checks yet
                     </h3>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.825rem', marginBottom: '1rem' }}>
-                      Start by analyzing a news article or uploading an image to see your activity here.
+                      Start by checking a news article or uploading a photo to see your results here.
                     </p>
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
                       onClick={() => setCurrentTab('scanner-text')}
                     >
-                      <span>Start First Analysis</span>
+                      <span>Start First Check</span>
                       <ArrowRight size={13} />
                     </button>
                   </div>
@@ -468,10 +468,10 @@ const App = () => {
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Analysis Type</th>
-                          <th>Input Preview</th>
+                          <th>Type</th>
+                          <th>Preview</th>
                           <th>Result</th>
-                          <th>Confidence</th>
+                          <th>Detection score</th>
                           <th>Date</th>
                         </tr>
                       </thead>
@@ -483,14 +483,14 @@ const App = () => {
                             style={{ cursor: 'pointer' }}
                           >
                             <td>
-                              <span className="badge badge-neutral">{item.type}</span>
+                              <span className="badge badge-neutral">{getSimpleTypeLabel(item.type)}</span>
                             </td>
                             <td style={{ maxWidth: '320px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {item.source}
                             </td>
                             <td>
                               <span className={`badge ${getVerdictBadgeClass(item.verdict)}`}>
-                                {item.verdict}
+                                {getSimpleVerdictLabel(item.verdict, item.type)}
                               </span>
                             </td>
                             <td className="tabular-nums" style={{ fontWeight: 600 }}>
