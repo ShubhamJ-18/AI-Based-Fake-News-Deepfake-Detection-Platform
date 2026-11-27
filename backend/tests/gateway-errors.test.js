@@ -118,4 +118,37 @@ describe('Gateway ML Diagnostic & Failure Handling', () => {
     assert.equal(info.category, 'UPSTREAM_HTTP_ERROR');
     assert.ok(!info.userMessage.includes('traceback'));
   });
+
+  it('retries once on initial HTTP 502 HTML response and succeeds on second attempt', async () => {
+    let attempts = 0;
+    const fakeMl = http.createServer((req, res) => {
+      attempts += 1;
+      if (attempts === 1) {
+        res.writeHead(502, { 'Content-Type': 'text/html' });
+        res.end('<html><body>502 Bad Gateway</body></html>');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ verdict: 'REAL', trust_score: 85, confidence: 85, signals: [] }));
+    });
+    const { server, url } = await startServer(fakeMl);
+    serversToClose.push(server);
+
+    const res = await fetchMlWithRetry(
+      `${url}/api/v1/predict/text`,
+      () => ({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Sample news article for retry test.' })
+      }),
+      'text_predict_retry_test',
+      1,
+      5000
+    );
+
+    assert.equal(attempts, 2);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.verdict, 'REAL');
+  });
 });

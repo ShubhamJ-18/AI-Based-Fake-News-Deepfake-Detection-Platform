@@ -87,6 +87,8 @@ const App = () => {
     }
 
     fetchData();
+    // Non-blocking warm-up ping so free-tier ML service begins waking on page load
+    fetch(`${API_BASE_URL}/api/v1/health`).catch(() => null);
   }, [fetchData]);
 
   useEffect(() => {

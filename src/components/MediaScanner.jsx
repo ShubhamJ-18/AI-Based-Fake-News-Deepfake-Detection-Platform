@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   UploadCloud,
   CheckCircle2,
@@ -19,9 +19,19 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [slowLoading, setSlowLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 5000);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   const handleFileSelect = (selectedFile) => {
     if (!selectedFile) return;
@@ -55,6 +65,7 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
   };
 
   const handleAnalyze = async () => {
+    if (loading) return;
     if (!file) {
       setError('Please select or drop an image file to analyze.');
       return;
@@ -249,7 +260,11 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
         {previewUrl && (
           <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {loading ? 'Analyzing image authenticity. Please wait...' : ''}
+              {loading
+                ? (slowLoading
+                    ? 'Waking up analysis service (initial startup may take up to a minute)...'
+                    : 'Analyzing image authenticity. Please wait...')
+                : ''}
             </span>
             <button
               type="button"

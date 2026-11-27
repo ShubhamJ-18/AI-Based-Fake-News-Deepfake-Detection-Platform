@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   CheckCircle2,
@@ -25,8 +25,18 @@ function getVerdictLabel(verdict) {
 const NewsScanner = ({ onScan, onViewHistory }) => {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowLoading, setSlowLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 5000);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const charCount = text.length;
@@ -184,7 +194,11 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
 
         <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            {loading ? 'Analysis is underway. Please wait...' : ''}
+            {loading
+              ? (slowLoading
+                  ? 'Waking up analysis service (initial startup may take up to a minute)...'
+                  : 'Analysis is underway. Please wait...')
+              : ''}
           </span>
           <button
             type="submit"
