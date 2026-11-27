@@ -7,7 +7,39 @@ require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
+const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+function sanitizeErrorBody(raw) {
+  if (!raw) return 'Empty response from ML service.';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
+    return 'ML service is waking up or temporarily unavailable (HTTP proxy error).';
+  }
+  return trimmed.length > 300 ? trimmed.slice(0, 300) + '...' : trimmed;
+}
+
+async function fetchMlWithRetry(url, buildOptions, maxRetries = 4) {
+  let lastError = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const opts = typeof buildOptions === 'function' ? buildOptions() : { ...buildOptions };
+      const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(45000) });
+      if (res.ok || !RETRYABLE_STATUSES.has(res.status) || attempt === maxRetries) {
+        return res;
+      }
+      console.warn(`[!] ML service returned HTTP ${res.status} on attempt ${attempt + 1}/${maxRetries + 1}; retrying...`);
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxRetries) throw err;
+      console.warn(`[!] ML service request failed (${err.message}) on attempt ${attempt + 1}/${maxRetries + 1}; retrying...`);
+    }
+    const delayMs = 2000 * (attempt + 1);
+    await new Promise(resolve => setTimeout(resolve, delayMs));
+  }
+  throw lastError || new Error('ML service unreachable after retries.');
+}
 
 // Upload configuration (Multer)
 const upload = multer({
@@ -34,7 +66,7 @@ app.use(express.json({ limit: '2mb' }));
 // 1. Health & Status Endpoints
 app.get(['/api/status', '/api/v1/health'], async (req, res) => {
   try {
-    const mlHealthRes = await fetch(`${ML_SERVICE_URL}/api/v1/health`, { timeout: 3000 }).catch(() => null);
+    const mlHealthRes = await fetch(`${ML_SERVICE_URL}/api/v1/health`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
     const mlHealth = mlHealthRes && mlHealthRes.ok ? await mlHealthRes.json() : { status: 'offline' };
 
     res.json({
@@ -96,17 +128,21 @@ app.post(['/api/v1/analyze/text', '/api/detect/text'], async (req, res) => {
       return res.status(400).json({ error: 'Valid text content is required (minimum 10 characters).' });
     }
 
-    // Call Python FastAPI ML Service
-    const mlResponse = await fetch(`${ML_SERVICE_URL}/api/v1/predict/text`, {
+    // Call Python FastAPI ML Service with cold-start retry handling
+    const mlResponse = await fetchMlWithRetry(`${ML_SERVICE_URL}/api/v1/predict/text`, () => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text })
-    });
+    }));
 
     if (!mlResponse.ok) {
       const errBody = await mlResponse.text();
-      console.error('[x] ML Text Service Error:', errBody);
-      return res.status(502).json({ error: 'ML Text Classification Engine error.', details: errBody });
+      const safeDetails = sanitizeErrorBody(errBody);
+      console.error(`[x] ML Text Service Error (HTTP ${mlResponse.status}):`, safeDetails);
+      return res.status(mlResponse.status >= 500 ? 502 : mlResponse.status).json({
+        error: `ML Text Classification Engine error (HTTP ${mlResponse.status}): ${safeDetails}`,
+        details: safeDetails
+      });
     }
 
     const prediction = await mlResponse.json();
@@ -147,20 +183,25 @@ app.post(['/api/v1/analyze/image', '/api/detect/media'], upload.single('image'),
       return res.status(400).json({ error: 'An image file upload is required.' });
     }
 
-    // Forward image buffer to FastAPI ML Service
-    const formData = new FormData();
-    const blob = new Blob([req.file.buffer], { type: req.file.mimetype });
-    formData.append('file', blob, req.file.originalname || 'upload.jpg');
-
-    const mlResponse = await fetch(`${ML_SERVICE_URL}/api/v1/predict/image`, {
-      method: 'POST',
-      body: formData
+    // Forward image buffer to FastAPI ML Service with cold-start retry handling
+    const mlResponse = await fetchMlWithRetry(`${ML_SERVICE_URL}/api/v1/predict/image`, () => {
+      const formData = new FormData();
+      const blob = new Blob([req.file.buffer], { type: req.file.mimetype });
+      formData.append('file', blob, req.file.originalname || 'upload.jpg');
+      return {
+        method: 'POST',
+        body: formData
+      };
     });
 
     if (!mlResponse.ok) {
       const errBody = await mlResponse.text();
-      console.error('[x] ML Vision Service Error:', errBody);
-      return res.status(502).json({ error: 'ML Computer Vision Engine error.', details: errBody });
+      const safeDetails = sanitizeErrorBody(errBody);
+      console.error(`[x] ML Vision Service Error (HTTP ${mlResponse.status}):`, safeDetails);
+      return res.status(mlResponse.status >= 500 ? 502 : mlResponse.status).json({
+        error: `ML Computer Vision Engine error (HTTP ${mlResponse.status}): ${safeDetails}`,
+        details: safeDetails
+      });
     }
 
     const prediction = await mlResponse.json();
