@@ -19,7 +19,7 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm_config_build_from_source=true npm install
+    buildCommand: npm install --build-from-source --verbose && npm rebuild sqlite3 --build-from-source --verbose && node scripts/verify-sqlite.js
     startCommand: npm start
     healthCheckPath: /api/v1/health
     envVars:
