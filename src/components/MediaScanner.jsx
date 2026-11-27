@@ -232,6 +232,17 @@ const MediaScanner = ({ onScan, onViewHistory }) => {
               <AlertTriangle size={15} style={{ flexShrink: 0 }} />
               <span>{error}</span>
             </span>
+            {file && (
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                disabled={loading}
+                className="btn btn-outline btn-sm"
+                style={{ borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 

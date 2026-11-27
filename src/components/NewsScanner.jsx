@@ -33,6 +33,7 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
 
   const handleAnalyze = async (e) => {
     if (e) e.preventDefault();
+    if (loading) return;
     if (!text.trim() || text.trim().length < 10) {
       setError('Please enter at least 10 characters of article or claim text to analyze.');
       return;
@@ -51,14 +52,26 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || `Unable to complete analysis (HTTP ${response.status}).`);
+        if (errData.error) {
+          throw new Error(errData.error);
+        }
+        if (response.status === 502 || response.status === 503) {
+          throw new Error('The analysis service is starting up. Please try again shortly.');
+        }
+        if (response.status === 504 || response.status === 408) {
+          throw new Error('The analysis is taking longer than expected. Please retry.');
+        }
+        if (response.status === 400 || response.status === 422) {
+          throw new Error('The article could not be analyzed. Please check your input.');
+        }
+        throw new Error('The analysis service is temporarily unavailable. Please try again.');
       }
 
       const data = await response.json();
       setResult(data);
       if (onScan) onScan(data);
     } catch (err) {
-      setError(err.message || 'Unable to reach the analysis service. Please try again.');
+      setError(err.message || 'The analysis service is temporarily unavailable. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -157,6 +170,15 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
               <AlertTriangle size={15} style={{ flexShrink: 0 }} />
               <span>{error}</span>
             </span>
+            <button
+              type="button"
+              onClick={handleAnalyze}
+              disabled={loading || !text.trim()}
+              className="btn btn-outline btn-sm"
+              style={{ borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}
+            >
+              Retry
+            </button>
           </div>
         )}
 

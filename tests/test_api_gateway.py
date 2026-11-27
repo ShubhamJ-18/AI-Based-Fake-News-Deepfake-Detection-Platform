@@ -51,12 +51,29 @@ def test_analyze_text_e2e():
     assert data["type"] == "Text Scan"
     assert data["verdict"] in ["REAL", "FAKE", "UNVERIFIED"]
     assert 0.0 <= data["score"] <= 100.0
+    assert 0.0 <= data["confidence"] <= 100.0
     assert "latency_ms" in data
     assert data["latency_ms"] > 0
+
+def test_analyze_text_misleading_claim_e2e():
+    payload = {
+        "text": "Breaking: Secret illuminati cabal exposed hiding miracle cancer cure and controlling global weather machines! Share before media deletes!"
+    }
+    res = requests.post(f"{GATEWAY_URL}/api/v1/analyze/text", json=payload, timeout=8)
+    assert res.status_code == 201
+    data = res.json()
+    assert data["verdict"] == "FAKE"
+    assert isinstance(data["confidence"], (int, float))
+    assert "details" in data
+    assert "explanations" in data["details"]
 
 def test_analyze_text_invalid_input():
     # Empty text
     res = requests.post(f"{GATEWAY_URL}/api/v1/analyze/text", json={"text": "   "}, timeout=5)
+    assert res.status_code == 400
+
+    # Very short text (< 10 chars)
+    res = requests.post(f"{GATEWAY_URL}/api/v1/analyze/text", json={"text": "short"}, timeout=5)
     assert res.status_code == 400
     
     # Missing text field

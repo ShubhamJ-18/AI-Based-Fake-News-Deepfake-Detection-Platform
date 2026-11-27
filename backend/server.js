@@ -7,38 +7,116 @@ require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+const getMlServiceUrl = () => (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+const ML_SERVICE_URL = getMlServiceUrl();
 
 const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+function getMlHostname(urlStr) {
+  try {
+    return new URL(urlStr).hostname;
+  } catch {
+    return 'invalid-ml-host';
+  }
+}
 
 function sanitizeErrorBody(raw) {
   if (!raw) return 'Empty response from ML service.';
   const trimmed = raw.trim();
   if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
-    return 'ML service is waking up or temporarily unavailable (HTTP proxy error).';
+    return 'ML proxy returned an HTML error page (service cold start or unavailable).';
   }
-  return trimmed.length > 300 ? trimmed.slice(0, 300) + '...' : trimmed;
+  return trimmed.length > 200 ? trimmed.slice(0, 200) + '...' : trimmed;
 }
 
-async function fetchMlWithRetry(url, buildOptions, maxRetries = 4) {
+function classifyMlException(err) {
+  const errName = err?.name || 'Error';
+  const errMsg = err?.cause?.code || err?.message || 'Unknown network error';
+  const isTimeout = errName === 'TimeoutError' || errName === 'AbortError' || /timeout/i.test(errMsg);
+
+  if (isTimeout) {
+    return {
+      logTag: '[ML_SERVICE] Request timed out',
+      category: 'TIMEOUT',
+      httpStatus: 504,
+      userMessage: 'The analysis is taking longer than expected. Please retry.'
+    };
+  }
+  return {
+    logTag: '[ML_SERVICE] Connection refused',
+    category: 'SERVICE_UNAVAILABLE',
+    httpStatus: 503,
+    userMessage: 'The analysis service is starting up. Please try again shortly.'
+  };
+}
+
+function classifyMlHttpError(statusCode, rawBody) {
+  const safeBody = sanitizeErrorBody(rawBody);
+  if (statusCode === 503 || /not loaded/i.test(rawBody || '')) {
+    return {
+      logTag: '[ML_SERVICE] Model loading failed',
+      category: 'MODEL_UNAVAILABLE',
+      httpStatus: 503,
+      safeBody,
+      userMessage: 'The analysis service is starting up. Please try again shortly.'
+    };
+  }
+  if (statusCode === 400 || statusCode === 422) {
+    return {
+      logTag: `[ML_SERVICE] HTTP ${statusCode}`,
+      category: 'INVALID_INPUT',
+      httpStatus: 400,
+      safeBody,
+      userMessage: 'The input could not be analyzed. Please check your submission and try again.'
+    };
+  }
+  if (statusCode === 502 || statusCode === 504) {
+    return {
+      logTag: `[ML_SERVICE] HTTP ${statusCode}`,
+      category: 'SERVICE_UNAVAILABLE',
+      httpStatus: 502,
+      safeBody,
+      userMessage: 'The analysis service is temporarily unavailable. Please try again.'
+    };
+  }
+  return {
+    logTag: `[ML_SERVICE] HTTP ${statusCode}`,
+    category: 'UPSTREAM_HTTP_ERROR',
+    httpStatus: 502,
+    safeBody,
+    userMessage: 'The analysis service is temporarily unavailable. Please try again.'
+  };
+}
+
+async function fetchMlWithRetry(url, buildOptions, stage = 'ml_request', maxRetries = 1, timeoutMs = 22000) {
+  const mlHost = getMlHostname(url);
   let lastError = null;
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const attemptStart = Date.now();
     try {
       const opts = typeof buildOptions === 'function' ? buildOptions() : { ...buildOptions };
-      const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(45000) });
+      const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(timeoutMs) });
+      const elapsedMs = Date.now() - attemptStart;
+
+      console.log(`[ML_SERVICE] stage=${stage} host=${mlHost} status=${res.status} elapsed=${elapsedMs}ms attempt=${attempt + 1}/${maxRetries + 1}`);
+
       if (res.ok || !RETRYABLE_STATUSES.has(res.status) || attempt === maxRetries) {
         return res;
       }
-      console.warn(`[!] ML service returned HTTP ${res.status} on attempt ${attempt + 1}/${maxRetries + 1}; retrying...`);
+      console.warn(`[ML_SERVICE] Transient HTTP ${res.status} on stage=${stage}; retrying once in 2000ms...`);
     } catch (err) {
+      const elapsedMs = Date.now() - attemptStart;
       lastError = err;
+      const info = classifyMlException(err);
+      console.error(`${info.logTag} stage=${stage} host=${mlHost} elapsed=${elapsedMs}ms errorClass=${err?.name || 'Error'} message=${err?.message}`);
+
       if (attempt === maxRetries) throw err;
-      console.warn(`[!] ML service request failed (${err.message}) on attempt ${attempt + 1}/${maxRetries + 1}; retrying...`);
+      console.warn(`[ML_SERVICE] Retrying stage=${stage} once in 2000ms...`);
     }
-    const delayMs = 2000 * (attempt + 1);
-    await new Promise(resolve => setTimeout(resolve, delayMs));
+    await new Promise(resolve => setTimeout(resolve, 2000));
   }
-  throw lastError || new Error('ML service unreachable after retries.');
+  throw lastError || new Error('ML service unreachable after retry.');
 }
 
 // Upload configuration (Multer)
@@ -128,24 +206,53 @@ app.post(['/api/v1/analyze/text', '/api/detect/text'], async (req, res) => {
       return res.status(400).json({ error: 'Valid text content is required (minimum 10 characters).' });
     }
 
-    // Call Python FastAPI ML Service with cold-start retry handling
-    const mlResponse = await fetchMlWithRetry(`${ML_SERVICE_URL}/api/v1/predict/text`, () => ({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
-    }));
+    const mlUrl = `${getMlServiceUrl()}/api/v1/predict/text`;
+    const mlHost = getMlHostname(mlUrl);
 
-    if (!mlResponse.ok) {
-      const errBody = await mlResponse.text();
-      const safeDetails = sanitizeErrorBody(errBody);
-      console.error(`[x] ML Text Service Error (HTTP ${mlResponse.status}):`, safeDetails);
-      return res.status(mlResponse.status >= 500 ? 502 : mlResponse.status).json({
-        error: `ML Text Classification Engine error (HTTP ${mlResponse.status}): ${safeDetails}`,
-        details: safeDetails
+    // Call Python FastAPI ML Service with bounded cold-start retry handling
+    let mlResponse;
+    try {
+      mlResponse = await fetchMlWithRetry(mlUrl, () => ({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      }), 'predict_text');
+    } catch (networkErr) {
+      const info = classifyMlException(networkErr);
+      return res.status(info.httpStatus).json({
+        error: info.userMessage,
+        error_category: info.category
       });
     }
 
-    const prediction = await mlResponse.json();
+    if (!mlResponse.ok) {
+      const errBody = await mlResponse.text();
+      const info = classifyMlHttpError(mlResponse.status, errBody);
+      console.error(`${info.logTag} stage=predict_text host=${mlHost} body=${info.safeBody}`);
+      return res.status(info.httpStatus).json({
+        error: info.userMessage,
+        error_category: info.category
+      });
+    }
+
+    let prediction;
+    try {
+      prediction = await mlResponse.json();
+    } catch (jsonErr) {
+      console.error(`[ML_SERVICE] Invalid response format stage=predict_text host=${mlHost} errorClass=${jsonErr?.name} message=${jsonErr?.message}`);
+      return res.status(502).json({
+        error: 'The analysis service returned an unexpected response. Please try again.',
+        error_category: 'INVALID_RESPONSE'
+      });
+    }
+
+    if (!prediction || typeof prediction.verdict !== 'string' || typeof prediction.score !== 'number') {
+      console.error(`[ML_SERVICE] Invalid response format stage=predict_text host=${mlHost} missing required fields`);
+      return res.status(502).json({
+        error: 'The analysis service returned an unexpected response. Please try again.',
+        error_category: 'INVALID_RESPONSE'
+      });
+    }
     const scanId = 'txt_' + crypto.randomBytes(6).toString('hex');
     const totalLatency = Date.now() - startTime;
 
@@ -183,28 +290,49 @@ app.post(['/api/v1/analyze/image', '/api/detect/media'], upload.single('image'),
       return res.status(400).json({ error: 'An image file upload is required.' });
     }
 
-    // Forward image buffer to FastAPI ML Service with cold-start retry handling
-    const mlResponse = await fetchMlWithRetry(`${ML_SERVICE_URL}/api/v1/predict/image`, () => {
-      const formData = new FormData();
-      const blob = new Blob([req.file.buffer], { type: req.file.mimetype });
-      formData.append('file', blob, req.file.originalname || 'upload.jpg');
-      return {
-        method: 'POST',
-        body: formData
-      };
-    });
+    const mlUrl = `${getMlServiceUrl()}/api/v1/predict/image`;
+    const mlHost = getMlHostname(mlUrl);
 
-    if (!mlResponse.ok) {
-      const errBody = await mlResponse.text();
-      const safeDetails = sanitizeErrorBody(errBody);
-      console.error(`[x] ML Vision Service Error (HTTP ${mlResponse.status}):`, safeDetails);
-      return res.status(mlResponse.status >= 500 ? 502 : mlResponse.status).json({
-        error: `ML Computer Vision Engine error (HTTP ${mlResponse.status}): ${safeDetails}`,
-        details: safeDetails
+    // Forward image buffer to FastAPI ML Service with bounded cold-start retry handling
+    let mlResponse;
+    try {
+      mlResponse = await fetchMlWithRetry(mlUrl, () => {
+        const formData = new FormData();
+        const blob = new Blob([req.file.buffer], { type: req.file.mimetype });
+        formData.append('file', blob, req.file.originalname || 'upload.jpg');
+        return {
+          method: 'POST',
+          body: formData
+        };
+      }, 'predict_image');
+    } catch (networkErr) {
+      const info = classifyMlException(networkErr);
+      return res.status(info.httpStatus).json({
+        error: info.userMessage,
+        error_category: info.category
       });
     }
 
-    const prediction = await mlResponse.json();
+    if (!mlResponse.ok) {
+      const errBody = await mlResponse.text();
+      const info = classifyMlHttpError(mlResponse.status, errBody);
+      console.error(`${info.logTag} stage=predict_image host=${mlHost} body=${info.safeBody}`);
+      return res.status(info.httpStatus).json({
+        error: info.userMessage,
+        error_category: info.category
+      });
+    }
+
+    let prediction;
+    try {
+      prediction = await mlResponse.json();
+    } catch (jsonErr) {
+      console.error(`[ML_SERVICE] Invalid response format stage=predict_image host=${mlHost} errorClass=${jsonErr?.name} message=${jsonErr?.message}`);
+      return res.status(502).json({
+        error: 'The analysis service returned an unexpected response. Please try again.',
+        error_category: 'INVALID_RESPONSE'
+      });
+    }
     const scanId = 'img_' + crypto.randomBytes(6).toString('hex');
     const totalLatency = Date.now() - startTime;
 
@@ -300,7 +428,17 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`[+] TrustShield Express API Gateway running on http://localhost:${PORT}`);
-  console.log(`[+] Connected to Python ML Microservice at: ${ML_SERVICE_URL}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`[+] TrustShield Express API Gateway running on http://localhost:${PORT}`);
+    console.log(`[+] Connected to Python ML Microservice host: ${getMlHostname(getMlServiceUrl())}`);
+  });
+}
+
+module.exports = {
+  app,
+  sanitizeErrorBody,
+  classifyMlException,
+  classifyMlHttpError,
+  fetchMlWithRetry
+};
