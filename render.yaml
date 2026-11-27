@@ -29,7 +29,7 @@ services:
         fromService:
           type: web
           name: trustshield-ml
-          property: url
+          envVarKey: RENDER_EXTERNAL_URL
 
   - type: web
     name: trustshield-web
@@ -45,4 +45,4 @@ services:
         fromService:
           type: web
           name: trustshield-gateway
-          property: url
+          envVarKey: RENDER_EXTERNAL_URL
