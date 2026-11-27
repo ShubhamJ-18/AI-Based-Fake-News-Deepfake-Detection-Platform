@@ -1,28 +1,36 @@
-# TrustShield Error Analysis & Diagnostic Audit
+# TrustShield Qualitative Error Analysis
 
-**Course:** Advanced Neural Network Architectures  
-**Domain:** Model Diagnostics, Edge Cases, and Failure Modes  
+## 1. Methodology
 
----
+To understand failure modes rather than solely reporting aggregate accuracy, error analysis was conducted on the held-out test predictions (`results/kaggle_error_analysis.csv`). 
 
-## 1. NLP Modality Error Breakdown
-
-### 1.1 False Positives (Authentic News Flagged as Fake)
-- **Primary Cause:** High-saturation emotional rhetoric or breaking sensational developments in legitimate political discourse. For instance, authentic news reporting on genuine emergency scandals or international warfare uses vocabulary overlapping with sensational headlines.
-- **Remediation:** Implementing domain-specific context gating where publisher reputation and citation verification dampens lexical penalties.
-
-### 1.2 False Negatives (Fake News Missed by Classifier)
-- **Primary Cause:** "Dry" disinformation. Highly sophisticated disinformation campaigns imitate formal journalistic neutrality (neutral sentence structure, passive voice, professional terminology) while embedding false premises.
-- **Remediation:** Incorporating external fact-checking knowledge graphs and retrieval-augmented generation (RAG) cross-referencing against verified wire services (AP, Reuters).
+Of 9,545 test samples, the production model misclassified **319 articles** (153 False Positives, 166 False Negatives), achieving an overall error rate of only **3.34%**.
 
 ---
 
-## 2. Computer Vision Modality Error Breakdown
+## 2. Failure Mode Taxonomies
 
-### 2.1 False Positives (Authentic Faces Flagged as Manipulated)
-- **Primary Cause:** Heavy digital photo post-processing, aggressive smoothing filters, smartphone beauty modes, or low-resolution compression artifacts that obscure natural skin pore grain.
-- **Diagnostic Finding:** The CNN relies partially on high-frequency noise residuals; when authentic photographs undergo heavy Instagram/TikTok beauty smoothing, natural skin texture is eliminated, mimicking GAN-generated smooth surfaces.
+### Category A: False Positives (Real News Flagged as Fake) — 153 cases (1.60%)
+- **Pattern 1: Sensationalized Real Events Reported by Tabloids.**  
+  When mainstream publications report bizarre or extreme authentic events using emotional adjectives, lexical markers trigger deceptive alerts.  
+  *Example:* An authentic report regarding an unusual crime spree containing tokens like *"horrifying"*, *"bizarre"*, and *"unbelievable"*.
+- **Pattern 2: Opinion & Editorial Columns in Reputable Outlets.**  
+  Op-Eds express strong subjective language, rhetorical questions, and persuasive appeals that linguistically mirror clickbait framing, despite appearing on credible platforms.
+- **Pattern 3: Quotations of Disinformation.**  
+  Investigative articles debunks conspiracies often quote the exact falsehoods verbatim. Without context-aware negation modeling, unigram/bigram TF-IDF matches the deceptive keywords quoted in the debunking article.
 
-### 2.2 False Negatives (Deepfakes Flagged as Authentic)
-- **Primary Cause:** Low-resolution, grainy, or heavily compressed image uploads where spatial artifact boundaries are blurred into JPEG compression block artifacts ($8 \times 8$ discrete cosine transform blocks).
-- **Remediation:** Frequency-domain dual-stream networks (combining spatial RGB with Fast Fourier Transform 2D power spectra) to detect frequency anomalies independent of image resolution.
+### Category B: False Negatives (Fake News Missed as Real) — 166 cases (1.74%)
+- **Pattern 1: Formal Prose Deception (Impersonation of Wire Agency Tone).**  
+  Deceptive articles crafted to mimic the neutral, dry tone of wire services (using phrases like *"officials reported on Tuesday that..."*) successfully bypass lexical style detectors because they lack emotive sensationalism.
+- **Pattern 2: Short Factual Shells with Embedded Fabrication.**  
+  Articles that summarize real macroeconomic news for three paragraphs before introducing an unsubstantiated lie in the final sentence maintain a high overall frequency of credible reporting markers.
+- **Pattern 3: Satirical News (The Onion, Babylon Bee).**  
+  Satire relies on deadpan journalistic mimicry. Irony and humor require pragmatic world knowledge that statistical n-gram representations cannot infer.
+
+---
+
+## 3. Engineering Recommendations for Future Mitigation
+
+1. **Transformer Contextual Negation:** Deploying fine-tuned DistilBERT/RoBERTa specifically to discern whether a deceptive token is being asserted or debunked within surrounding clauses.
+2. **Entity-Aware Claim Extraction:** Extracting subject-predicate-object triples to cross-reference against external knowledge graphs rather than evaluating stylistic credibility alone.
+3. **Modal Confidence Calibration:** Surfacing an **"UNVERIFIED / UNCERTAIN"** verdict whenever the predicted probability lies within the $0.40 - 0.60$ ambiguity band, preventing misleading high-certainty classifications.

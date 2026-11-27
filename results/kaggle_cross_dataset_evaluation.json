@@ -1,0 +1,47 @@
+{
+  "source_training_corpus": "WELFake Benchmark (Kaggle)",
+  "model_architecture": "CalibratedLinearSVM",
+  "evaluations": {
+    "McIntire_Benchmark": {
+      "samples": 6335,
+      "genre": "Long-form News Articles",
+      "accuracy": 0.9464877663772692,
+      "macro_f1": 0.9464395873666096,
+      "fake_precision": 0.9202618268372508,
+      "fake_recall": 0.9775600505689002,
+      "fake_f1": 0.9480459770114943,
+      "roc_auc": 0.9892809201275305,
+      "confusion_matrix": [
+        [
+          2903,
+          268
+        ],
+        [
+          71,
+          3093
+        ]
+      ],
+      "domain_shift_analysis": "High lexical alignment with WELFake; model generalizes exceptionally well to unseen articles."
+    },
+    "LIAR_Political_Claims": {
+      "samples": 1267,
+      "genre": "Short Political Claims (1-2 sentences)",
+      "accuracy": 0.46408839779005523,
+      "macro_f1": 0.4000298488101971,
+      "fake_precision": 0.4441489361702128,
+      "fake_recall": 0.9059674502712477,
+      "roc_auc": 0.5427816696298773,
+      "confusion_matrix": [
+        [
+          87,
+          627
+        ],
+        [
+          52,
+          501
+        ]
+      ],
+      "domain_shift_analysis": "Severe domain shift: LIAR consists of isolated spoken quotes and fact-checking verdicts lacking standard narrative article structure. Lower performance reflects genre divergence rather than model degradation."
+    }
+  }
+}

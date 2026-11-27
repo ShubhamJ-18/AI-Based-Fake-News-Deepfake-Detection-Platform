@@ -1,0 +1,126 @@
+{
+  "LogisticRegression": {
+    "model_name": "LogisticRegression",
+    "accuracy": 0.9634363541121006,
+    "macro_f1": 0.9631399036511368,
+    "weighted_f1": 0.9634491679754832,
+    "macro_precision": 0.9628300877179092,
+    "macro_recall": 0.9634793546146203,
+    "roc_auc": 0.9932810226016341,
+    "real_precision": 0.9698957931300656,
+    "real_recall": 0.963019735581529,
+    "real_f1": 0.9664455340832612,
+    "fake_precision": 0.9557643823057529,
+    "fake_recall": 0.9639389736477115,
+    "fake_f1": 0.9598342732190125,
+    "training_duration_s": 0.394,
+    "inference_latency_ms_per_sample": 0.0004,
+    "model_size_mb": 0.115,
+    "confusion_matrix": [
+      [
+        5026,
+        193
+      ],
+      [
+        156,
+        4170
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n        REAL     0.9699    0.9630    0.9664      5219\n        FAKE     0.9558    0.9639    0.9598      4326\n\n    accuracy                         0.9634      9545\n   macro avg     0.9628    0.9635    0.9631      9545\nweighted avg     0.9635    0.9634    0.9634      9545\n",
+    "validation_macro_f1": 0.9578701693612655,
+    "validation_accuracy": 0.9581980094290204
+  },
+  "CalibratedLinearSVM": {
+    "model_name": "CalibratedLinearSVM",
+    "accuracy": 0.9665793609219486,
+    "macro_f1": 0.9662755175102141,
+    "weighted_f1": 0.9665750011378952,
+    "macro_precision": 0.9663990116644722,
+    "macro_recall": 0.9661557042411537,
+    "roc_auc": 0.9940367342661425,
+    "real_precision": 0.9682721712538226,
+    "real_recall": 0.9706840390879479,
+    "real_f1": 0.9694766051095589,
+    "fake_precision": 0.9645258520751218,
+    "fake_recall": 0.9616273693943597,
+    "fake_f1": 0.9630744299108693,
+    "training_duration_s": 3.116,
+    "inference_latency_ms_per_sample": 0.0014,
+    "model_size_mb": 0.345,
+    "confusion_matrix": [
+      [
+        5066,
+        153
+      ],
+      [
+        166,
+        4160
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n        REAL     0.9683    0.9707    0.9695      5219\n        FAKE     0.9645    0.9616    0.9631      4326\n\n    accuracy                         0.9666      9545\n   macro avg     0.9664    0.9662    0.9663      9545\nweighted avg     0.9666    0.9666    0.9666      9545\n",
+    "validation_macro_f1": 0.9633441518560103,
+    "validation_accuracy": 0.9636458878994237
+  },
+  "MultinomialNB": {
+    "model_name": "MultinomialNB",
+    "accuracy": 0.8777370350969094,
+    "macro_f1": 0.87711334235207,
+    "weighted_f1": 0.8779323976772782,
+    "macro_precision": 0.8763492401319342,
+    "macro_recall": 0.8787636208146963,
+    "roc_auc": 0.9490902714458541,
+    "real_precision": 0.9047143427886536,
+    "real_recall": 0.8677907645142747,
+    "real_f1": 0.8858679706601467,
+    "fake_precision": 0.8479841374752148,
+    "fake_recall": 0.8897364771151179,
+    "fake_f1": 0.8683587140439932,
+    "training_duration_s": 0.035,
+    "inference_latency_ms_per_sample": 0.0009,
+    "model_size_mb": 0.458,
+    "confusion_matrix": [
+      [
+        4529,
+        690
+      ],
+      [
+        477,
+        3849
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n        REAL     0.9047    0.8678    0.8859      5219\n        FAKE     0.8480    0.8897    0.8684      4326\n\n    accuracy                         0.8777      9545\n   macro avg     0.8763    0.8788    0.8771      9545\nweighted avg     0.8790    0.8777    0.8779      9545\n",
+    "validation_macro_f1": 0.8719165541877003,
+    "validation_accuracy": 0.8726034573074908
+  },
+  "RandomForest": {
+    "model_name": "RandomForest",
+    "accuracy": 0.9395495023572551,
+    "macro_f1": 0.9390616883196277,
+    "weighted_f1": 0.9395717795791139,
+    "macro_precision": 0.9387541075685406,
+    "macro_recall": 0.9394013542927053,
+    "roc_auc": 0.9872650049868467,
+    "real_precision": 0.948069498069498,
+    "real_recall": 0.9409848630005748,
+    "real_f1": 0.9445138955668815,
+    "fake_precision": 0.9294387170675831,
+    "fake_recall": 0.9378178455848358,
+    "fake_f1": 0.9336094810723737,
+    "training_duration_s": 12.636,
+    "inference_latency_ms_per_sample": 0.0124,
+    "model_size_mb": 37.075,
+    "confusion_matrix": [
+      [
+        4911,
+        308
+      ],
+      [
+        269,
+        4057
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n        REAL     0.9481    0.9410    0.9445      5219\n        FAKE     0.9294    0.9378    0.9336      4326\n\n    accuracy                         0.9395      9545\n   macro avg     0.9388    0.9394    0.9391      9545\nweighted avg     0.9396    0.9395    0.9396      9545\n",
+    "validation_macro_f1": 0.936903121192028,
+    "validation_accuracy": 0.9374541644840231
+  }
+}

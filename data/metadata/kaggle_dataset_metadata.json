@@ -1,0 +1,15 @@
+{
+  "dataset_name": "WELFake Word Embedding Over Linguistic Features for Fake News Detection",
+  "citation": "Verma, P. K., Agrawal, P., Amorim, I., & Prodan, R. (2021). WELFake: Word Embedding Over Linguistic Features for Fake News Detection. IEEE Transactions on Computational Social Systems, 8(4), 881-893.",
+  "kaggle_slug": "saurabhshahane/fake-news-classification",
+  "kaggle_url": "https://www.kaggle.com/datasets/saurabhshahane/fake-news-classification",
+  "zenodo_doi": "10.5281/zenodo.4561253",
+  "zenodo_url": "https://doi.org/10.5281/zenodo.4561253",
+  "local_path": "data\\raw\\text\\kaggle_selected_dataset\\WELFake_Dataset.csv",
+  "file_size_bytes": 245086152,
+  "file_size_mb": 233.73,
+  "sha256": "665331424230fc452e9482c3547a6a199a2c29745ade8d236950d1d105223773",
+  "csv_header": ",title,text,label",
+  "license": "CC BY 4.0",
+  "acquired_at": "2026-11-25T13:33:53.744290"
+}

@@ -1,0 +1,51 @@
+{
+  "dataset_name": "WELFake Fake News Classification Benchmark",
+  "total_raw_records": 72134,
+  "file_size_mb": 233.73,
+  "columns": [
+    "Unnamed: 0",
+    "title",
+    "text",
+    "label"
+  ],
+  "missing_values": {
+    "missing_title": 558,
+    "missing_text": 39,
+    "missing_both": 0,
+    "missing_label": 0
+  },
+  "raw_class_distribution": {
+    "raw_0_real": 35028,
+    "raw_1_fake": 37106,
+    "real_percentage": 48.56,
+    "fake_percentage": 51.44
+  },
+  "duplicates": {
+    "duplicate_titles": 9786,
+    "duplicate_texts": 9415,
+    "exact_duplicate_pairs": 8456,
+    "conflicting_labels_count": 1
+  },
+  "length_statistics": {
+    "word_count_mean": 540.8433455856856,
+    "word_count_median": 399.0,
+    "word_count_std": 625.4424640118215,
+    "word_count_p25": 227.0,
+    "word_count_p75": 667.0,
+    "word_count_p99": 2767.0,
+    "word_count_max": 24234,
+    "char_count_mean": 3270.155877661419,
+    "char_count_median": 2425.0
+  },
+  "label_mapping_rule": {
+    "source_raw": {
+      "0": "REAL",
+      "1": "FAKE"
+    },
+    "trustshield_standard": {
+      "REAL": 0,
+      "FAKE": 1
+    },
+    "formula": "trustshield_label = raw_label"
+  }
+}

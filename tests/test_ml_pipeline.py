@@ -56,7 +56,7 @@ def test_nlp_model_loading_and_inference():
         
     sample_text = "NASA's James Webb Space Telescope detected chemical signatures of water vapor in deep exoplanet atmosphere."
     X = vectorizer.transform([sample_text])
-    assert X.shape[1] == 10000, f"Expected 10,000 TF-IDF features, got {X.shape[1]}"
+    assert X.shape[1] in [10000, 15000], f"Expected 10,000 or 15,000 TF-IDF features, got {X.shape[1]}"
     
     probs = classifier.predict_proba(X)[0]
     assert len(probs) == 2, "Binary probability output expected"

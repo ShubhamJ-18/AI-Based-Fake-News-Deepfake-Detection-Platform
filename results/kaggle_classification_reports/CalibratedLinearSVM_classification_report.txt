@@ -1,0 +1,14 @@
+TrustShield NLP Classification Report: CalibratedLinearSVM
+============================================================
+
+              precision    recall  f1-score   support
+
+        REAL     0.9683    0.9707    0.9695      5219
+        FAKE     0.9645    0.9616    0.9631      4326
+
+    accuracy                         0.9666      9545
+   macro avg     0.9664    0.9662    0.9663      9545
+weighted avg     0.9666    0.9666    0.9666      9545
+
+ROC-AUC Score: 0.9940
+Inference Latency: 0.0014 ms/sample

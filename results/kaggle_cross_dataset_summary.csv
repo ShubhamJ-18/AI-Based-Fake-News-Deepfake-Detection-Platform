@@ -1,0 +1,3 @@
+Target Dataset,Genre,Samples Evaluated,Accuracy,Macro F1,Fake Recall,Fake Precision,ROC-AUC
+McIntire_Benchmark,Long-form News Articles,6335,94.65%,94.64%,97.76%,92.03%,0.9893
+LIAR_Political_Claims,Short Political Claims (1-2 sentences),1267,46.41%,40.00%,90.60%,44.41%,0.5428

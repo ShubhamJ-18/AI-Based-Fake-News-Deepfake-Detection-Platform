@@ -12,6 +12,7 @@ import {
   Info,
   RotateCcw
 } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 const MediaScanner = ({ onScan }) => {
   const [file, setFile] = useState(null);
@@ -67,7 +68,7 @@ const MediaScanner = ({ onScan }) => {
     formData.append('image', file);
 
     try {
-      const response = await fetch('/api/v1/analyze/image', {
+      const response = await fetch(`${API_BASE_URL}/api/v1/analyze/image`, {
         method: 'POST',
         body: formData
       });

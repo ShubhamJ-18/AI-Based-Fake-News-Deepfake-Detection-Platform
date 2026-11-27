@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Info
 } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 const SAMPLE_REAL = "The United States Federal Reserve announced a quarter-point benchmark interest rate adjustment following its regular monetary policy meeting in Washington, citing stabilized inflation metrics and moderate employment growth across industrial sectors.";
 
@@ -37,7 +38,7 @@ const NewsScanner = ({ onScan }) => {
     setResult(null);
 
     try {
-      const response = await fetch('/api/v1/analyze/text', {
+      const response = await fetch(`${API_BASE_URL}/api/v1/analyze/text`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text })
@@ -81,7 +82,7 @@ const NewsScanner = ({ onScan }) => {
           <div>
             <h2 className="panel-title">Article & Headline Credibility Scanner</h2>
             <p className="panel-subtitle">
-              Evaluates syntactic markers and N-gram feature distributions trained on 14,258 academic articles (McIntire & LIAR benchmarks).
+              Paste a news article or headline below to evaluate credibility indicators and linguistic markers.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>

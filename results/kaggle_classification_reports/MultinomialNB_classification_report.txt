@@ -1,0 +1,14 @@
+TrustShield NLP Classification Report: MultinomialNB
+============================================================
+
+              precision    recall  f1-score   support
+
+        REAL     0.9047    0.8678    0.8859      5219
+        FAKE     0.8480    0.8897    0.8684      4326
+
+    accuracy                         0.8777      9545
+   macro avg     0.8763    0.8788    0.8771      9545
+weighted avg     0.8790    0.8777    0.8779      9545
+
+ROC-AUC Score: 0.9491
+Inference Latency: 0.0009 ms/sample

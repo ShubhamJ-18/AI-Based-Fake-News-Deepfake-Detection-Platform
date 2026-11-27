@@ -1,0 +1,13 @@
+Metric,Value
+Total Raw Records,"72,134"
+File Size (MB),233.73
+Raw Real News (Label 0),"35,028 (48.56%)"
+Raw Fake News (Label 1),"37,106 (51.44%)"
+Missing Titles,558
+Missing Text Bodies,39
+Missing Both,0
+Duplicate Articles,"9,415"
+Exact Duplicate Pairs,"8,456"
+Conflicting Labels,1
+Median Article Length,399 words
+Mean Article Length,540.8 words

@@ -2,7 +2,11 @@ const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const fs = require('fs');
 
-const DB_FILE = path.join(__dirname, 'trustshield.db');
+const DB_FILE = process.env.DATABASE_PATH
+  ? path.resolve(__dirname, process.env.DATABASE_PATH)
+  : path.join(__dirname, 'trustshield.db');
+
+fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
 const db = new sqlite3.Database(DB_FILE, (err) => {
   if (err) {

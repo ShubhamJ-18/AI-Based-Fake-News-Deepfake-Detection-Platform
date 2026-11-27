@@ -1,30 +1,26 @@
 {
-  "model_name": "LogisticRegression",
+  "model_name": "CalibratedLinearSVM",
   "modality": "Text",
   "framework": "Scikit-Learn",
-  "vectorizer": "TfidfVectorizer(ngram_range=(1, 2), max_features=10000)",
-  "dataset_name": "Unified McIntire & LIAR Benchmark",
-  "training_samples": 9980,
-  "test_samples": 2139,
-  "evaluation": {
-    "model_name": "LogisticRegression",
-    "accuracy": 0.7634408602150538,
-    "precision": 0.7467071935157041,
-    "recall": 0.7421953675730111,
-    "f1_score": 0.7444444444444445,
-    "roc_auc": 0.8495638755758019,
-    "confusion_matrix": [
-      [
-        896,
-        250
-      ],
-      [
-        256,
-        737
-      ]
-    ],
-    "training_duration_seconds": 0.11
+  "dataset_name": "WELFake Benchmark (Kaggle)",
+  "dataset_citation": "Verma et al., IEEE TCSS (2021)",
+  "vectorizer": "TfidfVectorizer(ngram_range=(1, 2), max_features=15000, sublinear_tf=True)",
+  "vocabulary_size": 15000,
+  "training_samples": 44542,
+  "validation_samples": 9545,
+  "test_samples": 9545,
+  "metrics_held_out_test": {
+    "accuracy": 0.9665793609219486,
+    "macro_f1": 0.9662755175102141,
+    "fake_recall": 0.9616273693943597,
+    "fake_precision": 0.9645258520751218,
+    "roc_auc": 0.9940367342661425,
+    "latency_ms_per_sample": 0.0014
   },
-  "trained_at": "2026-11-20T19:49:00.802421",
-  "version": "v1.1.0-production"
+  "label_mapping": {
+    "REAL": 0,
+    "FAKE": 1
+  },
+  "version": "v2.0.0-kaggle-upgraded",
+  "trained_at": "2026-11-25T14:31:07.840606"
 }

@@ -1,0 +1,42 @@
+{
+  "dataset_name": "WELFake Benchmark (Cleaned & Stratified)",
+  "source": "Kaggle saurabhshahane/fake-news-classification",
+  "citation": "Verma et al. (IEEE TCSS, 2021)",
+  "created_at": "2026-11-25T14:29:15.683602",
+  "random_seed": 42,
+  "initial_raw_rows": 72134,
+  "clean_corpus_rows": 63632,
+  "rows_removed": 8502,
+  "deduplicated_count": 8458,
+  "conflicting_labels_removed": 0,
+  "class_balance_overall": {
+    "REAL_0": 34788,
+    "FAKE_1": 28844,
+    "real_percentage": 54.67,
+    "fake_percentage": 45.33
+  },
+  "splits": {
+    "train": {
+      "count": 44542,
+      "real": 24351,
+      "fake": 20191,
+      "file": "data\\splits\\kaggle_train.csv"
+    },
+    "validation": {
+      "count": 9545,
+      "real": 5218,
+      "fake": 4327,
+      "file": "data\\splits\\kaggle_val.csv"
+    },
+    "test": {
+      "count": 9545,
+      "real": 5219,
+      "fake": 4326,
+      "file": "data\\splits\\kaggle_test.csv"
+    }
+  },
+  "label_mapping": {
+    "REAL": 0,
+    "FAKE": 1
+  }
+}

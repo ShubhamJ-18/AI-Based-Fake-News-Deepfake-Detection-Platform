@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: trustshield-ml
+    runtime: python
+    plan: free
+    buildCommand: pip install -r ml_service/requirements.txt
+    startCommand: uvicorn ml_service.app:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+
+  - type: web
+    name: trustshield-gateway
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_TYPE
+        value: sqlite
+      - key: DATABASE_PATH
+        value: ./trustshield.db
+      - key: ML_SERVICE_URL
+        fromService:
+          type: web
+          name: trustshield-ml
+          property: url
+
+  - type: web
+    name: trustshield-web
+    runtime: static
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: trustshield-gateway
+          property: url
