@@ -20,9 +20,9 @@ export function getVerdictBadgeClass(verdict) {
 
 export function getSimpleVerdictLabel(verdict, type) {
   if (type === 'Media Scan' || verdict === 'AUTHENTIC' || verdict === 'MANIPULATED' || verdict === 'UNCERTAIN') {
-    if (verdict === 'MANIPULATED') return 'POSSIBLY EDITED';
-    if (verdict === 'AUTHENTIC') return 'LIKELY REAL';
-    return 'UNCERTAIN';
+    if (verdict === 'MANIPULATED') return 'Possibly AI-Generated or Edited';
+    if (verdict === 'AUTHENTIC') return 'Likely Real';
+    return 'Cannot Determine';
   }
   if (verdict === 'REAL') return 'LIKELY CREDIBLE';
   if (verdict === 'FAKE') return 'POSSIBLY MISLEADING';

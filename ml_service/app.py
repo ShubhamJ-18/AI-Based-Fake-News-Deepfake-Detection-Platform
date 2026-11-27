@@ -389,7 +389,7 @@ async def predict_image(file: UploadFile = File(...)):
     elif manipulation_pct >= 70.0:
         verdict = "MANIPULATED"
         confidence = manipulation_pct
-    elif manipulation_pct <= 35.0:
+    elif manipulation_pct <= 28.0:
         verdict = "AUTHENTIC"
         confidence = round(100.0 - manipulation_pct, 2)
     else:
