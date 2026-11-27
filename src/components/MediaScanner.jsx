@@ -5,10 +5,8 @@ import {
   AlertTriangle,
   XCircle,
   Clock,
-  Cpu,
   Eye,
   RefreshCw,
-  FileImage,
   Info,
   RotateCcw
 } from 'lucide-react';
@@ -107,9 +105,9 @@ const MediaScanner = ({ onScan }) => {
       <div className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Deepfake Facial Media Analysis</h2>
+            <h2 className="panel-title">Deepfake Image Detector</h2>
             <p className="panel-subtitle">
-              Evaluates spatial tensor artifacts and boundary inconsistencies using an 8-layer Convolutional Neural Network (PyTorch).
+              Upload a facial image to inspect for signs of AI generation or digital manipulation.
             </p>
           </div>
           {previewUrl && (
@@ -120,7 +118,7 @@ const MediaScanner = ({ onScan }) => {
               disabled={loading}
             >
               <RotateCcw size={12} />
-              <span>Select Different Image</span>
+              <span>Replace Image</span>
             </button>
           )}
         </div>
@@ -226,7 +224,7 @@ const MediaScanner = ({ onScan }) => {
             alignItems: 'center',
             gap: '0.5rem'
           }}>
-            <AlertTriangle size={15} flexShrink={0} />
+            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
             <span>{error}</span>
           </div>
         )}
@@ -241,12 +239,12 @@ const MediaScanner = ({ onScan }) => {
               {loading ? (
                 <>
                   <RefreshCw size={14} className="spin-icon" />
-                  <span>Executing CNN Inference...</span>
+                  <span>Analyzing Image...</span>
                 </>
               ) : (
                 <>
                   <Eye size={14} />
-                  <span>Evaluate Media Authenticity</span>
+                  <span>Analyze Image</span>
                 </>
               )}
             </button>
@@ -298,12 +296,11 @@ const MediaScanner = ({ onScan }) => {
                 gap: '0.2rem'
               }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Cpu size={12} /> {result.details?.model_name || 'TrustShield_Custom_CNN'}
+                  <Clock size={12} /> {result.latency_ms || result.details?.ml_inference_time_ms || 12} ms
                 </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Clock size={12} /> Latency: {result.latency_ms || result.details?.ml_inference_time_ms || 12} ms
-                </span>
-                <span className="font-mono">ID: #{result.id}</span>
+                {result.details?.model_name && (
+                  <span>Model: {result.details.model_name}</span>
+                )}
               </div>
             </div>
           </div>
@@ -346,7 +343,7 @@ const MediaScanner = ({ onScan }) => {
           }}>
             <Info size={14} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-muted)' }} />
             <div>
-              <strong>Forensic Evaluation Context:</strong> This prediction evaluates spatial frequency and blending edge artifacts in normalized $128 \times 128 \times 3$ facial tensors. Algorithmic classification does not replace cryptographically signed hardware credentials (C2PA).
+              <strong>Analysis Note:</strong> This result reflects automated detection of visual and facial blending patterns. Algorithmic predictions are probabilistic indicators and do not replace human review or cryptographic media verification.
             </div>
           </div>
         </div>

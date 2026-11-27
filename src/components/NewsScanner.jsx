@@ -5,11 +5,8 @@ import {
   AlertTriangle,
   XCircle,
   Clock,
-  Cpu,
-  Sparkles,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Info
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
@@ -80,9 +77,9 @@ const NewsScanner = ({ onScan }) => {
       <div className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Article & Headline Credibility Scanner</h2>
+            <h2 className="panel-title">News Credibility Scanner</h2>
             <p className="panel-subtitle">
-              Paste a news article or headline below to evaluate credibility indicators and linguistic markers.
+              Paste a news headline or article body below to check for misleading language and credibility indicators.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -91,14 +88,14 @@ const NewsScanner = ({ onScan }) => {
               className="btn btn-outline btn-sm"
               onClick={() => loadSample(SAMPLE_REAL)}
             >
-              Load Wire Report
+              Sample Real Article
             </button>
             <button
               type="button"
               className="btn btn-outline btn-sm"
               onClick={() => loadSample(SAMPLE_FAKE)}
             >
-              Load Fabricated Claim
+              Sample Misleading Claim
             </button>
             {text && (
               <button
@@ -155,7 +152,7 @@ const NewsScanner = ({ onScan }) => {
             alignItems: 'center',
             gap: '0.5rem'
           }}>
-            <AlertTriangle size={15} flexShrink={0} />
+            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
             <span>{error}</span>
           </div>
         )}
@@ -169,12 +166,12 @@ const NewsScanner = ({ onScan }) => {
             {loading ? (
               <>
                 <RefreshCw size={14} className="spin-icon" />
-                <span>Running NLP Classification...</span>
+                <span>Analyzing Article...</span>
               </>
             ) : (
               <>
                 <FileText size={14} />
-                <span>Run Credibility Analysis</span>
+                <span>Analyze News</span>
               </>
             )}
           </button>
@@ -225,12 +222,11 @@ const NewsScanner = ({ onScan }) => {
                 gap: '0.2rem'
               }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Cpu size={12} /> {result.details?.model_name || 'LogisticRegression'}
+                  <Clock size={12} /> {result.latency_ms || result.details?.ml_inference_time_ms || 2} ms
                 </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <Clock size={12} /> Latency: {result.latency_ms || result.details?.ml_inference_time_ms || 2} ms
-                </span>
-                <span className="font-mono">ID: #{result.id}</span>
+                {result.details?.model_name && (
+                  <span>Model: {result.details.model_name}</span>
+                )}
               </div>
             </div>
           </div>
@@ -265,13 +261,13 @@ const NewsScanner = ({ onScan }) => {
           {result.details?.explanations && result.details.explanations.length > 0 && (
             <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.4rem' }}>
-                <Sparkles size={14} style={{ color: 'var(--primary-text)' }} />
+                <FileText size={14} style={{ color: 'var(--primary-text)' }} />
                 <h4 style={{ fontSize: '0.825rem', fontWeight: 600 }}>
-                  Model-Derived Linguistic Attributions
+                  Key Linguistic Indicators
                 </h4>
               </div>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
-                Tokens contributing most significantly to the log-odds determination based on trained TF-IDF weights:
+                Words and phrases in the text that most influenced this classification:
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                 {result.details.explanations.map((exp, idx) => (

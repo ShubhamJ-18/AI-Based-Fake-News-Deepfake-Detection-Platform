@@ -12,24 +12,40 @@ import {
   Menu,
   X,
   RefreshCw,
-  CheckCircle2,
-  XCircle,
   AlertTriangle,
-  Clock,
-  Cpu,
-  Server,
   ArrowRight
 } from 'lucide-react';
 import NewsScanner from './components/NewsScanner';
 import MediaScanner from './components/MediaScanner';
 import { API_BASE_URL } from './config';
 
+function formatDate(dateStr) {
+  if (!dateStr) return 'Just now';
+  const normalized = dateStr.includes('T') ? dateStr : dateStr.replace(' ', 'T') + 'Z';
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function getVerdictBadgeClass(verdict) {
+  if (verdict === 'REAL' || verdict === 'AUTHENTIC') return 'badge-success';
+  if (verdict === 'FAKE' || verdict === 'MANIPULATED') return 'badge-danger';
+  return 'badge-warning';
+}
+
 const App = () => {
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [theme, setTheme] = useState('light');
   const [history, setHistory] = useState([]);
   const [stats, setStats] = useState(null);
-  const [systemStatus, setSystemStatus] = useState(null);
+  const [loadingData, setLoadingData] = useState(false);
+  const [dataError, setDataError] = useState(null);
   const [selectedScan, setSelectedScan] = useState(null);
   const [historyFilter, setHistoryFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,7 +60,7 @@ const App = () => {
       document.body.classList.remove('light-theme');
     }
 
-    fetchTelemetry();
+    fetchData();
   }, []);
 
   const toggleTheme = () => {
@@ -58,73 +74,75 @@ const App = () => {
     }
   };
 
-  const fetchTelemetry = async () => {
+  const fetchData = async () => {
+    setLoadingData(true);
+    setDataError(null);
     try {
-      // 1. Fetch live database statistics
-      const statsRes = await fetch(`${API_BASE_URL}/api/v1/stats`).catch(() => null);
-      if (statsRes && statsRes.ok) {
-        const statsData = await statsRes.json();
-        setStats(statsData);
+      const [statsRes, histRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/v1/stats`),
+        fetch(`${API_BASE_URL}/api/v1/history?limit=100`)
+      ]);
+
+      if (!statsRes.ok || !histRes.ok) {
+        throw new Error('Unable to load latest scan data from the server.');
       }
 
-      // 2. Fetch history records
-      const histRes = await fetch(`${API_BASE_URL}/api/v1/history?limit=100`).catch(() => null);
-      if (histRes && histRes.ok) {
-        const histData = await histRes.json();
-        setHistory(histData);
-      }
+      const [statsData, histData] = await Promise.all([
+        statsRes.json(),
+        histRes.json()
+      ]);
 
-      // 3. Fetch system status
-      const sysRes = await fetch(`${API_BASE_URL}/api/v1/system/status`).catch(() => null);
-      if (sysRes && sysRes.ok) {
-        const sysData = await sysRes.json();
-        setSystemStatus(sysData);
-      }
+      setStats(statsData);
+      setHistory(Array.isArray(histData) ? histData : []);
     } catch (err) {
-      console.error('[x] Failed to refresh telemetry:', err);
+      setDataError(err.message || 'Unable to connect to TrustShield service.');
+    } finally {
+      setLoadingData(false);
     }
   };
 
-  const handleScanComplete = (newRecord) => {
-    fetchTelemetry();
+  const handleScanComplete = () => {
+    fetchData();
   };
 
   const handleDeleteRecord = async (id, e) => {
     e.stopPropagation();
-    if (!window.confirm(`Delete scan record #${id}?`)) return;
+    if (!window.confirm('Delete this scan record?')) return;
     try {
-      await fetch(`${API_BASE_URL}/api/v1/history/${id}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE_URL}/api/v1/history/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to delete scan record.');
       setHistory(prev => prev.filter(item => item.id !== id));
       if (selectedScan && selectedScan.id === id) {
         setSelectedScan(null);
       }
-      fetchTelemetry();
+      fetchData();
     } catch (err) {
-      alert('Failed to delete scan: ' + err.message);
+      setDataError(err.message || 'Failed to delete scan.');
     }
   };
 
   const handleClearHistory = async () => {
-    if (!window.confirm('Are you sure you want to delete ALL historical scan records? This action cannot be undone.')) return;
+    if (!window.confirm('Delete all scan history records? This action cannot be undone.')) return;
     try {
-      await fetch(`${API_BASE_URL}/api/v1/history`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE_URL}/api/v1/history`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to clear scan history.');
       setHistory([]);
       setSelectedScan(null);
-      fetchTelemetry();
+      fetchData();
     } catch (err) {
-      alert('Failed to clear scan history: ' + err.message);
+      setDataError(err.message || 'Failed to clear scan history.');
     }
   };
 
-  // Filter history
   const filteredHistory = history.filter(item => {
-    const matchesSearch = searchQuery === '' ||
-      item.source.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.verdict.toLowerCase().includes(searchQuery.toLowerCase());
+    const query = searchQuery.toLowerCase();
+    const matchesSearch =
+      query === '' ||
+      (item.source && item.source.toLowerCase().includes(query)) ||
+      (item.verdict && item.verdict.toLowerCase().includes(query)) ||
+      (item.type && item.type.toLowerCase().includes(query));
 
     if (!matchesSearch) return false;
-
     if (historyFilter === 'ALL') return true;
     if (historyFilter === 'TEXT') return item.type === 'Text Scan';
     if (historyFilter === 'MEDIA') return item.type === 'Media Scan';
@@ -137,22 +155,30 @@ const App = () => {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'scanner-text', label: 'News Scanner', icon: FileText },
     { id: 'scanner-media', label: 'Deepfake Detector', icon: Camera },
-    { id: 'history', label: `Scan Logs (${history.length})`, icon: History }
+    {
+      id: 'history',
+      label: history.length > 0 ? `Scan Logs (${history.length})` : 'Scan Logs',
+      icon: History
+    }
   ];
 
-  const getBreadcrumbTitle = () => {
+  const getPageTitle = () => {
     switch (currentTab) {
       case 'dashboard': return 'Dashboard';
       case 'scanner-text': return 'News Scanner';
       case 'scanner-media': return 'Deepfake Detector';
       case 'history': return 'Scan Logs';
-      default: return 'Overview';
+      default: return 'Dashboard';
     }
   };
 
+  const totalScans = stats?.total_scans ?? history.length;
+  const textScans = stats?.text_scans ?? history.filter(h => h.type === 'Text Scan').length;
+  const mediaScans = stats?.media_scans ?? history.filter(h => h.type === 'Media Scan').length;
+  const detectionRate = totalScans > 0 ? (stats?.detection_rate ?? '0%') : '0%';
+
   return (
     <div className="app-layout">
-      {/* Mobile Overlay */}
       {mobileMenuOpen && (
         <div
           className="mobile-overlay"
@@ -160,7 +186,7 @@ const App = () => {
         />
       )}
 
-      {/* Enterprise Compact Sidebar */}
+      {/* Sidebar */}
       <aside className={`app-sidebar ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
           <div className="sidebar-brand-icon">
@@ -168,12 +194,11 @@ const App = () => {
           </div>
           <div className="sidebar-brand-text">
             <h1>TrustShield</h1>
-            <span>AI DETECTION SUITE</span>
           </div>
         </div>
 
-        <nav className="sidebar-nav">
-          <div className="nav-section-title">Navigation</div>
+        <nav className="sidebar-nav" aria-label="Primary Navigation">
+          <div className="nav-section-title">Workspace</div>
           {navItems.map(item => {
             const Icon = item.icon;
             const isActive = currentTab === item.id;
@@ -192,53 +217,40 @@ const App = () => {
             );
           })}
         </nav>
-
-        {/* Compact Subsystem Status */}
-        <div className="sidebar-footer">
-          <div className="status-indicator-strip">
-            <span className="status-dot" />
-            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-              Detection Engine Ready
-            </span>
-          </div>
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-            Text & Media Analysis Online
-          </div>
-        </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <div className="app-main">
-        {/* Top Navbar */}
         <header className="top-navbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <button
               className="mobile-nav-toggle"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              title="Toggle Navigation Menu"
+              aria-label="Toggle Navigation Menu"
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
             <div className="breadcrumb-trail">
               <span>TrustShield</span>
               <span>/</span>
-              <span className="breadcrumb-current">{getBreadcrumbTitle()}</span>
+              <span className="breadcrumb-current">{getPageTitle()}</span>
             </div>
           </div>
 
           <div className="top-navbar-actions">
             <button
-              onClick={fetchTelemetry}
+              onClick={fetchData}
               className="btn btn-outline btn-sm"
-              title="Sync telemetry from database"
+              disabled={loadingData}
+              title="Refresh data"
             >
-              <RefreshCw size={13} />
-              <span>Sync</span>
+              <RefreshCw size={13} className={loadingData ? 'spin-icon' : ''} />
+              <span>{loadingData ? 'Refreshing...' : 'Refresh'}</span>
             </button>
             <button
               onClick={toggleTheme}
               className="btn btn-outline btn-sm"
-              title="Toggle Dark/Light Mode"
+              title="Toggle Light/Dark Mode"
             >
               {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
               <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
@@ -246,159 +258,159 @@ const App = () => {
           </div>
         </header>
 
-        {/* Page Content Body */}
         <main className="content-body">
+          {dataError && (
+            <div
+              style={{
+                marginBottom: '1rem',
+                padding: '0.65rem 0.9rem',
+                backgroundColor: 'var(--danger-subtle)',
+                border: '1px solid var(--danger-border)',
+                borderRadius: 'var(--radius-sm)',
+                color: 'var(--danger-text)',
+                fontSize: '0.8rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem'
+              }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                <span>{dataError}</span>
+              </span>
+              <button
+                onClick={fetchData}
+                className="btn btn-outline btn-sm"
+                style={{ borderColor: 'var(--danger-border)', color: 'var(--danger-text)' }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {/* TAB 1: DASHBOARD */}
           {currentTab === 'dashboard' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              {/* Stat Metric Tiles */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem' }}>
-                <div className="panel" style={{ padding: '1rem 1.25rem' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Total Scans Logged
-                  </div>
-                  <div style={{ fontSize: '1.85rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--text-primary)' }}>
-                    {stats?.total_scans ?? history.length}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Recorded in SQLite database
-                  </div>
+              {/* Summary Cards */}
+              <div className="stats-grid">
+                <div className="panel stat-card">
+                  <div className="stat-label">Total Scans</div>
+                  <div className="stat-value">{totalScans}</div>
+                  <div className="stat-hint">All completed analyses</div>
                 </div>
 
-                <div className="panel" style={{ padding: '1rem 1.25rem' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    News Text Analyses
-                  </div>
-                  <div style={{ fontSize: '1.85rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--primary-text)' }}>
-                    {stats?.text_scans ?? history.filter(h => h.type === 'Text Scan').length}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Text credibility classifier
-                  </div>
+                <div className="panel stat-card">
+                  <div className="stat-label">News Analyses</div>
+                  <div className="stat-value" style={{ color: 'var(--primary-text)' }}>{textScans}</div>
+                  <div className="stat-hint">Articles &amp; claims checked</div>
                 </div>
 
-                <div className="panel" style={{ padding: '1rem 1.25rem' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Deepfake Media Scans
-                  </div>
-                  <div style={{ fontSize: '1.85rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--text-primary)' }}>
-                    {stats?.media_scans ?? history.filter(h => h.type === 'Media Scan').length}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Facial manipulation detector
-                  </div>
+                <div className="panel stat-card">
+                  <div className="stat-label">Deepfake Analyses</div>
+                  <div className="stat-value">{mediaScans}</div>
+                  <div className="stat-hint">Facial images inspected</div>
                 </div>
 
-                <div className="panel" style={{ padding: '1rem 1.25rem' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Disinformation Rate
+                <div className="panel stat-card">
+                  <div className="stat-label">Threat Detection Rate</div>
+                  <div className="stat-value" style={{ color: totalScans > 0 ? 'var(--danger-text)' : 'var(--text-primary)' }}>
+                    {detectionRate}
                   </div>
-                  <div style={{ fontSize: '1.85rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--danger-text)' }}>
-                    {stats?.detection_rate ?? '0%'}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Flagged as FAKE or MANIPULATED
+                  <div className="stat-hint">
+                    {totalScans > 0 ? 'Flagged as fake or manipulated' : 'No scans recorded yet'}
                   </div>
                 </div>
               </div>
 
-              {/* Subsystem Telemetry Strip */}
-              <div className="panel" style={{ padding: '0.85rem 1.25rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: 600 }}>
-                    <Server size={15} style={{ color: 'var(--primary-text)' }} />
-                    <span>Subsystem Telemetry</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontSize: '0.75rem' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <span className="status-dot" /> Gateway: <strong>Port 5000</strong>
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <span className="status-dot" /> ML Microservice: <strong>Port 8000</strong>
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <span className="status-dot" /> Database: <strong>SQLite (Persistent)</strong>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Launch Cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '0.85rem' }}>
-                <div className="panel" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              {/* Quick Actions */}
+              <div className="quick-actions-grid">
+                <div className="panel quick-action-card">
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.4rem' }}>
+                    <div className="quick-action-title">
                       <FileText size={16} style={{ color: 'var(--primary-text)' }} />
-                      <h3 style={{ fontSize: '0.95rem', fontWeight: 600 }}>Verify News Claim or Article</h3>
+                      <h3>Analyze News</h3>
                     </div>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: 1.45, marginBottom: '1rem' }}>
-                      Evaluate news articles and claims for misleading language patterns and credibility indicators.
+                    <p className="quick-action-desc">
+                      Check news articles and headlines for misleading language and credibility indicators.
                     </p>
                   </div>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setCurrentTab('scanner-text')}
+                  >
+                    <span>Open News Scanner</span>
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+
+                <div className="panel quick-action-card">
                   <div>
+                    <div className="quick-action-title">
+                      <Camera size={16} style={{ color: 'var(--primary-text)' }} />
+                      <h3>Detect Deepfake</h3>
+                    </div>
+                    <p className="quick-action-desc">
+                      Inspect facial photographs for synthetic generation or digital manipulation artifacts.
+                    </p>
+                  </div>
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setCurrentTab('scanner-media')}
+                  >
+                    <span>Open Deepfake Detector</span>
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Recent Activity */}
+              <div className="panel">
+                <div className="panel-header">
+                  <div>
+                    <h2 className="panel-title">Recent Activity</h2>
+                    <p className="panel-subtitle">Latest news and media verification results</p>
+                  </div>
+                  {history.length > 0 && (
+                    <button
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setCurrentTab('history')}
+                    >
+                      View All Logs
+                    </button>
+                  )}
+                </div>
+
+                {loadingData && history.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                    Loading recent activity...
+                  </div>
+                ) : history.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '2.25rem 1rem' }}>
+                    <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+                      No analyses yet
+                    </h3>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.825rem', marginBottom: '1rem' }}>
+                      Start by analyzing a news article or uploading an image to see your activity here.
+                    </p>
                     <button
                       className="btn btn-primary btn-sm"
                       onClick={() => setCurrentTab('scanner-text')}
                     >
-                      <span>Open News Scanner</span>
+                      <span>Start First Analysis</span>
                       <ArrowRight size={13} />
                     </button>
-                  </div>
-                </div>
-
-                <div className="panel" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.4rem' }}>
-                      <Camera size={16} style={{ color: 'var(--primary-text)' }} />
-                      <h3 style={{ fontSize: '0.95rem', fontWeight: 600 }}>Inspect Facial Media for Deepfakes</h3>
-                    </div>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: 1.45, marginBottom: '1rem' }}>
-                      Inspect uploaded facial images for signs of synthetic manipulation or deepfake artifacts.
-                    </p>
-                  </div>
-                  <div>
-                    <button
-                      className="btn btn-outline btn-sm"
-                      onClick={() => setCurrentTab('scanner-media')}
-                    >
-                      <span>Open Deepfake Detector</span>
-                      <ArrowRight size={13} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Recent Scan Activity Table */}
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <h3 className="panel-title">Recent Intelligence Activity</h3>
-                    <p className="panel-subtitle">Latest verified records stored in SQLite database</p>
-                  </div>
-                  <button
-                    className="btn btn-outline btn-sm"
-                    onClick={() => setCurrentTab('history')}
-                  >
-                    View All Logs
-                  </button>
-                </div>
-
-                {history.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                    No scan activity logged yet. Use the scanners above to perform your first verification.
                   </div>
                 ) : (
                   <div className="data-table-container">
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Scan ID</th>
-                          <th>Modality</th>
-                          <th>Input Snippet</th>
-                          <th>Verdict</th>
-                          <th>Score</th>
-                          <th>Latency</th>
-                          <th>Timestamp</th>
+                          <th>Scan Type</th>
+                          <th>Input / Filename</th>
+                          <th>Result</th>
+                          <th>Confidence</th>
+                          <th>Date</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -408,33 +420,22 @@ const App = () => {
                             onClick={() => { setSelectedScan(item); setCurrentTab('history'); }}
                             style={{ cursor: 'pointer' }}
                           >
-                            <td className="font-mono" style={{ color: 'var(--primary-text)' }}>
-                              #{item.id}
-                            </td>
                             <td>
-                              <span className="badge badge-neutral">
-                                {item.type}
-                              </span>
+                              <span className="badge badge-neutral">{item.type}</span>
                             </td>
-                            <td style={{ maxWidth: '280px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <td style={{ maxWidth: '300px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {item.source}
                             </td>
                             <td>
-                              <span className={`badge ${
-                                item.verdict === 'REAL' || item.verdict === 'AUTHENTIC' ? 'badge-success' :
-                                item.verdict === 'FAKE' || item.verdict === 'MANIPULATED' ? 'badge-danger' : 'badge-warning'
-                              }`}>
+                              <span className={`badge ${getVerdictBadgeClass(item.verdict)}`}>
                                 {item.verdict}
                               </span>
                             </td>
                             <td style={{ fontWeight: 600 }}>
-                              {item.score}%
+                              {item.confidence ?? item.score}%
                             </td>
-                            <td style={{ color: 'var(--text-muted)' }}>
-                              {item.latency_ms} ms
-                            </td>
-                            <td style={{ color: 'var(--text-muted)' }}>
-                              {item.created_at || 'Just now'}
+                            <td style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                              {formatDate(item.created_at)}
                             </td>
                           </tr>
                         ))}
@@ -451,7 +452,7 @@ const App = () => {
             <NewsScanner onScan={handleScanComplete} />
           )}
 
-          {/* TAB 3: MEDIA SCANNER */}
+          {/* TAB 3: DEEPFAKE DETECTOR */}
           {currentTab === 'scanner-media' && (
             <MediaScanner onScan={handleScanComplete} />
           )}
@@ -459,16 +460,15 @@ const App = () => {
           {/* TAB 4: SCAN LOGS */}
           {currentTab === 'history' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              {/* Filter and Search Bar */}
               <div className="panel" style={{ padding: '0.85rem 1.25rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '240px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '220px' }}>
                     <div style={{ position: 'relative', width: '100%' }}>
                       <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                       <input
                         type="text"
                         className="form-control"
-                        placeholder="Search logs by ID, headline, source, or verdict..."
+                        placeholder="Search by text, filename, or result..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         style={{ paddingLeft: '2rem', height: '34px' }}
@@ -477,21 +477,27 @@ const App = () => {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                    {['ALL', 'TEXT', 'MEDIA', 'DECEPTIVE', 'AUTHENTIC'].map(filterOption => (
+                    {[
+                      { key: 'ALL', label: 'All' },
+                      { key: 'TEXT', label: 'News' },
+                      { key: 'MEDIA', label: 'Deepfake' },
+                      { key: 'DECEPTIVE', label: 'Flagged' },
+                      { key: 'AUTHENTIC', label: 'Authentic' }
+                    ].map(opt => (
                       <button
-                        key={filterOption}
-                        onClick={() => setHistoryFilter(filterOption)}
-                        className={`btn btn-sm ${historyFilter === filterOption ? 'btn-primary' : 'btn-outline'}`}
+                        key={opt.key}
+                        onClick={() => setHistoryFilter(opt.key)}
+                        className={`btn btn-sm ${historyFilter === opt.key ? 'btn-primary' : 'btn-outline'}`}
                       >
-                        {filterOption}
+                        {opt.label}
                       </button>
                     ))}
                     {history.length > 0 && (
                       <button
                         onClick={handleClearHistory}
                         className="btn btn-danger btn-sm"
-                        title="Delete all records"
-                        style={{ marginLeft: '0.35rem' }}
+                        title="Delete all scan records"
+                        style={{ marginLeft: '0.25rem' }}
                       >
                         <Trash2 size={12} />
                         <span>Clear All</span>
@@ -501,34 +507,36 @@ const App = () => {
                 </div>
               </div>
 
-              {/* Table */}
               <div className="panel">
                 <div className="panel-header">
                   <div>
-                    <h2 className="panel-title">Audit Scan Log Explorer</h2>
+                    <h2 className="panel-title">Scan Logs</h2>
                     <p className="panel-subtitle">
-                      Showing {filteredHistory.length} of {history.length} persistent scan records
+                      Showing {filteredHistory.length} of {history.length} saved analyses
                     </p>
                   </div>
                 </div>
 
-                {filteredHistory.length === 0 ? (
+                {loadingData && history.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                    No scan records matching the current filter criteria.
+                    Loading scan logs...
+                  </div>
+                ) : filteredHistory.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                    {history.length === 0
+                      ? 'No scan history recorded yet.'
+                      : 'No scan records match your current search or filter.'}
                   </div>
                 ) : (
                   <div className="data-table-container">
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Scan ID</th>
-                          <th>Type</th>
-                          <th>Source / Target</th>
-                          <th>Verdict</th>
+                          <th>Scan Type</th>
+                          <th>Input / Filename</th>
+                          <th>Result</th>
                           <th>Confidence</th>
-                          <th>Model</th>
-                          <th>Latency</th>
-                          <th>Date & Time</th>
+                          <th>Date</th>
                           <th style={{ textAlign: 'right' }}>Actions</th>
                         </tr>
                       </thead>
@@ -542,41 +550,28 @@ const App = () => {
                               backgroundColor: selectedScan?.id === item.id ? 'var(--primary-subtle)' : 'transparent'
                             }}
                           >
-                            <td className="font-mono" style={{ color: 'var(--primary-text)' }}>
-                              #{item.id}
-                            </td>
                             <td>
-                              <span className="badge badge-neutral">
-                                {item.type}
-                              </span>
+                              <span className="badge badge-neutral">{item.type}</span>
                             </td>
-                            <td style={{ maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <td style={{ maxWidth: '280px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {item.source}
                             </td>
                             <td>
-                              <span className={`badge ${
-                                item.verdict === 'REAL' || item.verdict === 'AUTHENTIC' ? 'badge-success' :
-                                item.verdict === 'FAKE' || item.verdict === 'MANIPULATED' ? 'badge-danger' : 'badge-warning'
-                              }`}>
+                              <span className={`badge ${getVerdictBadgeClass(item.verdict)}`}>
                                 {item.verdict}
                               </span>
                             </td>
                             <td style={{ fontWeight: 600 }}>
-                              {item.confidence || item.score}%
+                              {item.confidence ?? item.score}%
                             </td>
-                            <td style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                              {item.details?.model_name || item.model_version}
-                            </td>
-                            <td style={{ color: 'var(--text-muted)' }}>
-                              {item.latency_ms} ms
-                            </td>
-                            <td style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-                              {item.created_at}
+                            <td style={{ color: 'var(--text-muted)', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                              {formatDate(item.created_at)}
                             </td>
                             <td style={{ textAlign: 'right' }}>
                               <button
                                 onClick={(e) => handleDeleteRecord(item.id, e)}
                                 title="Delete record"
+                                aria-label="Delete record"
                                 style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
                               >
                                 <Trash2 size={14} />
@@ -590,15 +585,12 @@ const App = () => {
                 )}
               </div>
 
-              {/* Scan Details Drawer */}
               {selectedScan && (
                 <div className="panel" style={{ borderLeft: '3px solid var(--primary)' }}>
                   <div className="panel-header">
                     <div>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Scan Inspection</span>
-                      <h3 className="panel-title" style={{ marginTop: '0.15rem' }}>
-                        Record Details #{selectedScan.id}
-                      </h3>
+                      <h3 className="panel-title">Scan Details</h3>
+                      <p className="panel-subtitle">{formatDate(selectedScan.created_at)}</p>
                     </div>
                     <button
                       onClick={() => setSelectedScan(null)}
@@ -609,29 +601,29 @@ const App = () => {
                     </button>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.8rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.8rem' }}>
                     <div>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Verdict</span>
-                      <p style={{ fontWeight: 600, color: selectedScan.verdict === 'REAL' || selectedScan.verdict === 'AUTHENTIC' ? 'var(--success-text)' : 'var(--danger-text)' }}>
-                        {selectedScan.verdict}
-                      </p>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Result</span>
+                      <p style={{ fontWeight: 600, marginTop: '0.15rem' }}>{selectedScan.verdict}</p>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Score</span>
-                      <p style={{ fontWeight: 600 }}>{selectedScan.score}%</p>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Confidence</span>
+                      <p style={{ fontWeight: 600, marginTop: '0.15rem' }}>{selectedScan.confidence ?? selectedScan.score}%</p>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Inference Latency</span>
-                      <p style={{ fontWeight: 600 }}>{selectedScan.latency_ms} ms</p>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Response Time</span>
+                      <p style={{ fontWeight: 600, marginTop: '0.15rem' }}>{selectedScan.latency_ms} ms</p>
                     </div>
-                    <div>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Model Name</span>
-                      <p style={{ fontWeight: 600 }}>{selectedScan.details?.model_name || 'TrustShield Engine'}</p>
-                    </div>
+                    {selectedScan.details?.model_name && (
+                      <div>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Model</span>
+                        <p style={{ fontWeight: 600, marginTop: '0.15rem' }}>{selectedScan.details.model_name}</p>
+                      </div>
+                    )}
                   </div>
 
                   <div style={{ fontSize: '0.8rem' }}>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Source Payload</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Analyzed Input</span>
                     <p style={{
                       padding: '0.65rem 0.85rem',
                       backgroundColor: 'var(--bg-subtle)',
@@ -646,7 +638,7 @@ const App = () => {
 
                   {selectedScan.details?.explanations && selectedScan.details.explanations.length > 0 && (
                     <div style={{ marginTop: '0.75rem' }}>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Attributed Model N-Grams</span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>Key Indicators</span>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.3rem' }}>
                         {selectedScan.details.explanations.map((exp, idx) => (
                           <span
