@@ -331,26 +331,62 @@ async def predict_image(file: UploadFile = File(...)):
         )
         
     w, h = pil_img.size
-    # Match training preprocessing: preserve aspect ratio with center-square crop instead of arbitrary 70% crop
+    # Guard against tiny or uniform/blank images that cannot be reliably assessed
+    if w < 64 or h < 64:
+        latency_ms = round((time.time() - t0) * 1000, 2)
+        meta = MODELS_STATE.get("image_metadata") or {}
+        return ImageAnalysisResponse(
+            verdict="UNCERTAIN",
+            manipulation_probability=50.0,
+            confidence=50.0,
+            face_detected=False,
+            bounding_box={"x": 0, "y": 0, "width": w, "height": h},
+            model_name=meta.get("model_name", "TrustShield_Custom_CNN"),
+            model_version=meta.get("version", "v1.2.0-calibrated"),
+            inference_time_ms=latency_ms
+        )
+
+    # Match training preprocessing: preserve aspect ratio with center-square crop
     side = min(w, h)
     box_x = int((w - side) / 2)
     box_y = int((h - side) / 2)
     face_crop = pil_img.crop((box_x, box_y, box_x + side, box_y + side))
+
+    # Reject near-uniform/blank images into UNCERTAIN
+    if float(np.std(np.asarray(face_crop.convert("L")))) < 8.0:
+        latency_ms = round((time.time() - t0) * 1000, 2)
+        meta = MODELS_STATE.get("image_metadata") or {}
+        return ImageAnalysisResponse(
+            verdict="UNCERTAIN",
+            manipulation_probability=50.0,
+            confidence=50.0,
+            face_detected=False,
+            bounding_box={"x": box_x, "y": box_y, "width": side, "height": side},
+            model_name=meta.get("model_name", "TrustShield_Custom_CNN"),
+            model_version=meta.get("version", "v1.2.0-calibrated"),
+            inference_time_ms=latency_ms
+        )
     
-    # Transform tensor
-    tensor = IMAGE_TRANSFORMS(face_crop).unsqueeze(0).to(device)
+    # Transform tensor + horizontal mirror (Test-Time Augmentation consistency check)
+    tensor_orig = IMAGE_TRANSFORMS(face_crop).unsqueeze(0).to(device)
+    tensor_flip = IMAGE_TRANSFORMS(ImageOps.mirror(face_crop)).unsqueeze(0).to(device)
     meta = MODELS_STATE.get("image_metadata") or {}
     temperature = float(meta.get("temperature", 1.0)) or 1.0
     
     # Forward pass with validation-fitted temperature scaling
     with torch.no_grad():
-        logits = cnn_model(tensor) / temperature
-        prob_manipulated = float(torch.sigmoid(logits).item())
+        p_orig = float(torch.sigmoid(cnn_model(tensor_orig) / temperature).item())
+        p_flip = float(torch.sigmoid(cnn_model(tensor_flip) / temperature).item())
+        prob_manipulated = 0.5 * (p_orig + p_flip)
+        flip_disagreement = abs(p_orig - p_flip)
         
     manipulation_pct = round(prob_manipulated * 100, 2)
     
-    # Verdict determination with wider uncertain band to reduce false positives on borderline inputs
-    if manipulation_pct >= 65.0:
+    # Verdict determination: return UNCERTAIN if TTA flips contradict or score is in ambiguous band
+    if flip_disagreement >= 0.25:
+        verdict = "UNCERTAIN"
+        confidence = round(max(manipulation_pct, 100.0 - manipulation_pct), 2)
+    elif manipulation_pct >= 70.0:
         verdict = "MANIPULATED"
         confidence = manipulation_pct
     elif manipulation_pct <= 35.0:

@@ -6,7 +6,6 @@ import {
   XCircle,
   RefreshCw,
   RotateCcw,
-  Info,
   ArrowRight
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
@@ -16,14 +15,23 @@ const SAMPLE_REAL = "The United States Federal Reserve announced a quarter-point
 
 const SAMPLE_FAKE = "Breaking: Secret government illuminati agenda exposed in leaked emergency documents! Billionaire elite revealed to be controlling global weather modification machines and suppressing miracle cancer cure from the public. Must share immediately before media deletes!";
 
-function getNewsExplanation(verdict) {
+function getNewsSummary(verdict) {
   if (verdict === 'REAL') {
-    return 'This text uses writing patterns more commonly seen in reliable reporting. However, this does not prove every claim is true.';
+    return {
+      meaning: 'Your article appears reasonably credible based on the language patterns analyzed.',
+      action: 'This tool checks text patterns and does not independently verify every factual claim.'
+    };
   }
   if (verdict === 'FAKE') {
-    return 'This text contains writing patterns often found in misleading or sensational stories. This result is not proof that the story is false.';
+    return {
+      meaning: 'This article contains some language patterns commonly found in misleading content. Verify the claims before sharing.',
+      action: 'This tool checks text patterns and does not independently verify every factual claim. Check trusted news sources for confirmation.'
+    };
   }
-  return 'There is not enough clear evidence in the writing style to decide. Try checking with trusted news sources.';
+  return {
+    meaning: 'We could not confidently assess this article. Check the claims against reliable news sources.',
+    action: 'This tool checks text patterns and does not independently verify every factual claim.'
+  };
 }
 
 const NewsScanner = ({ onScan, onViewHistory }) => {
@@ -87,12 +95,12 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
     setError(null);
   };
 
-  const reliabilityScore = typeof result?.score === 'number' ? Math.round(result.score) : 0;
+  const summary = result ? getNewsSummary(result.verdict) : null;
   const borderAccent = result?.verdict === 'REAL'
     ? 'var(--success)'
     : result?.verdict === 'FAKE'
-      ? 'var(--warning)'
-      : 'var(--border-color)';
+      ? 'var(--danger)'
+      : 'var(--warning)';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -215,15 +223,15 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
         </div>
       </form>
 
-      {/* Results Card */}
-      {result && (
+      {/* Simplified Result Card */}
+      {result && summary && (
         <div className="panel" style={{ borderLeft: `3px solid ${borderAccent}` }}>
-          <div className="panel-header" style={{ alignItems: 'flex-start' }}>
+          <div className="panel-header" style={{ alignItems: 'center' }}>
             <div>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                Check Result
+                Result
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
+              <div style={{ marginTop: '0.3rem' }}>
                 <span className={`badge ${getVerdictBadgeClass(result.verdict)}`}>
                   {result.verdict === 'REAL' && <CheckCircle2 size={13} />}
                   {result.verdict === 'FAKE' && <XCircle size={13} />}
@@ -231,111 +239,79 @@ const NewsScanner = ({ onScan, onViewHistory }) => {
                   {getSimpleVerdictLabel(result.verdict, 'Text Scan')}
                 </span>
               </div>
-              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: '0.55rem', lineHeight: 1.5, maxWidth: '640px' }}>
-                {getNewsExplanation(result.verdict)}
-              </p>
             </div>
 
-            <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                Detection score
-              </span>
-              <div
-                className="tabular-nums"
-                style={{
-                  fontSize: '1.5rem',
-                  fontWeight: 700,
-                  lineHeight: 1.15,
-                  marginTop: '0.15rem',
-                  color: result.verdict === 'REAL' ? 'var(--success-text)' : result.verdict === 'FAKE' ? 'var(--warning-text)' : 'var(--text-primary)'
-                }}
-              >
-                {reliabilityScore}%
+            {result.verdict !== 'UNVERIFIED' && typeof result.confidence === 'number' && (
+              <div style={{ textAlign: 'right' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  Confidence
+                </span>
+                <div className="tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {Math.round(result.confidence)}%
+                </div>
               </div>
-            </div>
-          </div>
-
-          {/* Visual Score Bar */}
-          <div style={{ marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-              <span>Reliable writing pattern</span>
-              <span>Misleading writing pattern</span>
-            </div>
-            <div className="progress-track">
-              <div
-                className="progress-fill"
-                style={{
-                  width: `${reliabilityScore}%`,
-                  backgroundColor: 'var(--success)'
-                }}
-              />
-              <div
-                className="progress-fill"
-                style={{
-                  width: `${Math.max(0, 100 - reliabilityScore)}%`,
-                  backgroundColor: 'var(--warning)'
-                }}
-              />
-            </div>
-            <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.45rem', lineHeight: 1.45 }}>
-              This score shows how strongly the writing style matches patterns seen in reliable versus misleading articles. It is not a fact-check.
-            </p>
-          </div>
-
-          {/* Why this result was given */}
-          {result.details?.explanations && result.details.explanations.length > 0 && (
-            <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-              <h4 style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
-                Why this result was given
-              </h4>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
-                Words and phrases in the text that stood out during the check:
-              </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                {result.details.explanations.map((exp, idx) => (
-                  <span
-                    key={idx}
-                    className={`badge ${exp.category === 'suspicious_marker' ? 'badge-warning' : 'badge-success'}`}
-                    style={{ fontSize: '0.75rem' }}
-                  >
-                    &quot;{exp.token}&quot;
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Disclaimer + View in Scan History */}
-          <div style={{
-            marginTop: '1rem',
-            padding: '0.75rem 0.9rem',
-            backgroundColor: 'var(--bg-subtle)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: '0.78rem',
-            color: 'var(--text-secondary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.75rem'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', flex: '1 1 300px' }}>
-              <Info size={14} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-muted)' }} />
-              <span>
-                This tool checks for patterns that may indicate misleading content. It cannot independently confirm whether every statement is true.
-              </span>
-            </div>
-            {onViewHistory && (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => onViewHistory(result)}
-              >
-                <span>View in Scan History</span>
-                <ArrowRight size={12} />
-              </button>
             )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div>
+              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.2rem' }}>
+                What this means
+              </div>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: 1.5, margin: 0 }}>
+                {summary.meaning}
+              </p>
+            </div>
+
+            {result.details?.explanations && result.details.explanations.length > 0 && (
+              <div>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
+                  Why this result was given
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  {result.details.explanations.map((exp, idx) => (
+                    <span
+                      key={idx}
+                      className={`badge ${exp.category === 'suspicious_marker' ? 'badge-danger' : 'badge-success'}`}
+                      style={{ fontSize: '0.75rem' }}
+                    >
+                      &quot;{exp.token}&quot;
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{
+              padding: '0.75rem 0.9rem',
+              backgroundColor: 'var(--bg-subtle)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 'var(--radius-sm)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem'
+            }}>
+              <div>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.15rem' }}>
+                  What you can do
+                </div>
+                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                  {summary.action}
+                </p>
+              </div>
+              {onViewHistory && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => onViewHistory(result)}
+                >
+                  <span>View in Scan History</span>
+                  <ArrowRight size={12} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
