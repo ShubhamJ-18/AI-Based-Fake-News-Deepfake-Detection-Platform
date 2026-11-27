@@ -323,7 +323,14 @@ async def predict_image(file: UploadFile = File(...)):
         )
         
     try:
-        pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(contents))).convert("RGB")
+        raw_img = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
+        if raw_img.mode in ("RGBA", "LA") or (raw_img.mode == "P" and "transparency" in raw_img.info):
+            rgba_img = raw_img.convert("RGBA")
+            bg = Image.new("RGB", rgba_img.size, (255, 255, 255))
+            bg.paste(rgba_img, mask=rgba_img.split()[-1])
+            pil_img = bg
+        else:
+            pil_img = raw_img.convert("RGB")
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
