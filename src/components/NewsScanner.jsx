@@ -7,7 +7,8 @@ import {
   Clock,
   RefreshCw,
   RotateCcw,
-  Info
+  Info,
+  ArrowRight
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 
@@ -15,7 +16,13 @@ const SAMPLE_REAL = "The United States Federal Reserve announced a quarter-point
 
 const SAMPLE_FAKE = "Breaking: Secret government illuminati agenda exposed in leaked emergency documents! Billionaire elite revealed to be controlling global weather modification machines and suppressing miracle cancer cure from the public. Must share immediately before media deletes!";
 
-const NewsScanner = ({ onScan }) => {
+function getVerdictLabel(verdict) {
+  if (verdict === 'REAL') return 'REAL / LIKELY CREDIBLE';
+  if (verdict === 'FAKE') return 'FAKE / MISLEADING';
+  return 'UNCERTAIN';
+}
+
+const NewsScanner = ({ onScan, onViewHistory }) => {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -24,9 +31,10 @@ const NewsScanner = ({ onScan }) => {
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const charCount = text.length;
 
-  const handleAnalyze = async () => {
+  const handleAnalyze = async (e) => {
+    if (e) e.preventDefault();
     if (!text.trim() || text.trim().length < 10) {
-      setError('Please provide at least 10 characters of text to evaluate.');
+      setError('Please enter at least 10 characters of article or claim text to analyze.');
       return;
     }
 
@@ -43,17 +51,14 @@ const NewsScanner = ({ onScan }) => {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || `Server returned HTTP ${response.status}`);
+        throw new Error(errData.error || `Unable to complete analysis (HTTP ${response.status}).`);
       }
 
       const data = await response.json();
       setResult(data);
-      if (onScan) {
-        onScan(data);
-      }
+      if (onScan) onScan(data);
     } catch (err) {
-      console.error('[x] Text Analysis Failed:', err);
-      setError(err.message || 'Failed to reach AI inference microservice.');
+      setError(err.message || 'Unable to reach the analysis service. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -73,13 +78,13 @@ const NewsScanner = ({ onScan }) => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {/* Input Section */}
-      <div className="panel">
+      {/* Input Form */}
+      <form className="panel" onSubmit={handleAnalyze}>
         <div className="panel-header">
           <div>
             <h2 className="panel-title">News Credibility Scanner</h2>
             <p className="panel-subtitle">
-              Paste a news headline or article body below to check for misleading language and credibility indicators.
+              Paste a news headline or full article to evaluate credibility and misleading language patterns.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -87,6 +92,7 @@ const NewsScanner = ({ onScan }) => {
               type="button"
               className="btn btn-outline btn-sm"
               onClick={() => loadSample(SAMPLE_REAL)}
+              disabled={loading}
             >
               Sample Real Article
             </button>
@@ -94,6 +100,7 @@ const NewsScanner = ({ onScan }) => {
               type="button"
               className="btn btn-outline btn-sm"
               onClick={() => loadSample(SAMPLE_FAKE)}
+              disabled={loading}
             >
               Sample Misleading Claim
             </button>
@@ -102,26 +109,31 @@ const NewsScanner = ({ onScan }) => {
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={handleClear}
+                disabled={loading}
                 title="Clear input"
               >
                 <RotateCcw size={12} />
-                <span>Reset</span>
+                <span>Clear</span>
               </button>
             )}
           </div>
         </div>
 
         <div>
+          <label htmlFor="news-scanner-input" className="sr-only" style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden' }}>
+            News article or claim text
+          </label>
           <textarea
+            id="news-scanner-input"
             className="form-control"
             value={text}
             onChange={(e) => {
               setText(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="Paste news headline, article body, or claim text here to analyze..."
-            rows={6}
-            style={{ fontSize: '0.875rem' }}
+            placeholder="Paste news headline, article body, or claim text here..."
+            rows={7}
+            disabled={loading}
           />
 
           <div style={{
@@ -132,7 +144,7 @@ const NewsScanner = ({ onScan }) => {
             fontSize: '0.75rem',
             color: 'var(--text-muted)'
           }}>
-            <span>
+            <span className="tabular-nums">
               {charCount.toLocaleString()} characters • {wordCount.toLocaleString()} words
             </span>
             <span>Minimum 10 characters required</span>
@@ -140,27 +152,21 @@ const NewsScanner = ({ onScan }) => {
         </div>
 
         {error && (
-          <div style={{
-            marginTop: '0.75rem',
-            padding: '0.6rem 0.85rem',
-            backgroundColor: 'var(--danger-subtle)',
-            border: '1px solid var(--danger-border)',
-            borderRadius: 'var(--radius-sm)',
-            color: 'var(--danger-text)',
-            fontSize: '0.8rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem'
-          }}>
-            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
-            <span>{error}</span>
+          <div className="alert-banner alert-danger" style={{ marginTop: '0.85rem' }} role="alert">
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+              <span>{error}</span>
+            </span>
           </div>
         )}
 
-        <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            {loading ? 'Analysis is underway. Please wait...' : ''}
+          </span>
           <button
+            type="submit"
             className="btn btn-primary"
-            onClick={handleAnalyze}
             disabled={loading || !text.trim()}
           >
             {loading ? (
@@ -176,38 +182,52 @@ const NewsScanner = ({ onScan }) => {
             )}
           </button>
         </div>
-      </div>
+      </form>
 
-      {/* Structured Analysis Results */}
+      {/* Results Card */}
       {result && (
-        <div className="panel" style={{ borderLeft: `3px solid ${result.verdict === 'REAL' ? 'var(--success)' : result.verdict === 'FAKE' ? 'var(--danger)' : 'var(--warning)'}` }}>
+        <div
+          className="panel"
+          style={{
+            borderLeft: `3px solid ${
+              result.verdict === 'REAL' ? 'var(--success)' : result.verdict === 'FAKE' ? 'var(--danger)' : 'var(--warning)'
+            }`
+          }}
+        >
           <div className="panel-header">
             <div>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Classification Output
+              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
+                Analysis Result
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.2rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
                 <span className={`badge ${result.verdict === 'REAL' ? 'badge-success' : result.verdict === 'FAKE' ? 'badge-danger' : 'badge-warning'}`}>
                   {result.verdict === 'REAL' && <CheckCircle2 size={13} />}
                   {result.verdict === 'FAKE' && <XCircle size={13} />}
                   {result.verdict === 'UNVERIFIED' && <AlertTriangle size={13} />}
-                  {result.verdict}
+                  {getVerdictLabel(result.verdict)}
                 </span>
-                <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)' }}>
-                  Model Confidence: <strong style={{ color: 'var(--text-primary)' }}>{result.confidence}%</strong>
-                </span>
+                {typeof result.confidence === 'number' && (
+                  <span className="tabular-nums" style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    Confidence: <strong style={{ color: 'var(--text-primary)' }}>{result.confidence}%</strong>
+                  </span>
+                )}
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', flexWrap: 'wrap' }}>
               <div style={{ textAlign: 'right' }}>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Credibility Score</span>
-                <div style={{
-                  fontSize: '1.5rem',
-                  fontWeight: 700,
-                  lineHeight: 1.1,
-                  color: result.score >= 60 ? 'var(--success-text)' : result.score <= 35 ? 'var(--danger-text)' : 'var(--warning-text)'
-                }}>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+                  Credibility Score
+                </span>
+                <div
+                  className="tabular-nums"
+                  style={{
+                    fontSize: '1.5rem',
+                    fontWeight: 700,
+                    lineHeight: 1.1,
+                    color: result.score >= 60 ? 'var(--success-text)' : result.score <= 35 ? 'var(--danger-text)' : 'var(--warning-text)'
+                  }}
+                >
                   {result.score}%
                 </div>
               </div>
@@ -221,7 +241,7 @@ const NewsScanner = ({ onScan }) => {
                 flexDirection: 'column',
                 gap: '0.2rem'
               }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <span className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                   <Clock size={12} /> {result.latency_ms || result.details?.ml_inference_time_ms || 2} ms
                 </span>
                 {result.details?.model_name && (
@@ -232,11 +252,13 @@ const NewsScanner = ({ onScan }) => {
           </div>
 
           {/* Probability Distribution */}
-          <div style={{ marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-              <span>Class Probability Distribution</span>
-              <span>
-                Real: <strong>{result.details?.probabilities?.REAL ?? result.score}%</strong> • Fake: <strong>{result.details?.probabilities?.FAKE ?? (100 - result.score)}%</strong>
+          <div style={{ marginBottom: '1.15rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
+              <span className="tabular-nums">
+                Credible: <strong>{result.details?.probabilities?.REAL ?? result.score}%</strong>
+              </span>
+              <span className="tabular-nums">
+                Misleading: <strong>{result.details?.probabilities?.FAKE ?? (100 - result.score).toFixed(2)}%</strong>
               </span>
             </div>
             <div className="progress-track">
@@ -257,16 +279,13 @@ const NewsScanner = ({ onScan }) => {
             </div>
           </div>
 
-          {/* Influential Token Attribution (Explainable AI) */}
+          {/* Linguistic Indicators */}
           {result.details?.explanations && result.details.explanations.length > 0 && (
             <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.4rem' }}>
-                <FileText size={14} style={{ color: 'var(--primary-text)' }} />
-                <h4 style={{ fontSize: '0.825rem', fontWeight: 600 }}>
-                  Key Linguistic Indicators
-                </h4>
-              </div>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
+              <h4 style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                Key Linguistic Indicators
+              </h4>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.6rem' }}>
                 Words and phrases in the text that most influenced this classification:
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -276,7 +295,7 @@ const NewsScanner = ({ onScan }) => {
                     className={`badge ${exp.category === 'suspicious_marker' ? 'badge-danger' : 'badge-success'}`}
                     style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}
                   >
-                    <span>"{exp.token}"</span>
+                    <span>&quot;{exp.token}&quot;</span>
                     <span style={{ opacity: 0.75 }}>({exp.weight > 0 ? `+${exp.weight}` : exp.weight})</span>
                   </span>
                 ))}
@@ -284,23 +303,37 @@ const NewsScanner = ({ onScan }) => {
             </div>
           )}
 
-          {/* Forensic Context & System Limitations */}
+          {/* Footer Notice + View in History */}
           <div style={{
             marginTop: '1rem',
-            padding: '0.65rem 0.85rem',
+            padding: '0.7rem 0.9rem',
             backgroundColor: 'var(--bg-subtle)',
             border: '1px solid var(--border-color)',
             borderRadius: 'var(--radius-sm)',
-            fontSize: '0.75rem',
+            fontSize: '0.76rem',
             color: 'var(--text-secondary)',
             display: 'flex',
-            alignItems: 'flex-start',
-            gap: '0.5rem'
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem'
           }}>
-            <Info size={14} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-muted)' }} />
-            <div>
-              <strong>Model Boundary Notice:</strong> This score reflects lexical and stylistic similarity to peer-reviewed academic training benchmarks. Sophisticated disinformation written in neutral journalistic prose or breaking unindexed news may require external fact-checking verification.
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', flex: '1 1 300px' }}>
+              <Info size={14} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--text-muted)' }} />
+              <span>
+                This score reflects automated language pattern analysis and does not replace independent fact-checking.
+              </span>
             </div>
+            {onViewHistory && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => onViewHistory(result)}
+              >
+                <span>View in Scan History</span>
+                <ArrowRight size={12} />
+              </button>
+            )}
           </div>
         </div>
       )}
